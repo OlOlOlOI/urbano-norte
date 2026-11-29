@@ -142,6 +142,25 @@
         <p id="aviso-resultado" class="ajuda" role="status"></p>
       </section>
 
+      <section class="bloco" aria-labelledby="cfg-tg-titulo">
+        <h2 id="cfg-tg-titulo">Avisos no celular (Telegram)</h2>
+        <p class="apoio">O bot da Urbano Norte avisa no seu Telegram quando um cliente escreve, mesmo com o computador desligado. Cada pessoa liga o próprio.</p>
+        <p id="tg-situacao" class="ajuda" role="status"></p>
+        <div id="tg-desligado" class="oculto">
+          <div class="acoes-bloco"><button type="button" id="tg-ligar" class="btn principal">Ligar meu Telegram</button></div>
+          <p class="ajuda">Abre o Telegram (no computador ou no celular). Toque em <strong>Começar</strong> na conversa com o bot. Se o Telegram não abrir, copie o link que aparece aqui e abra no celular.</p>
+          <p id="tg-link" class="ajuda link-copiar"></p>
+        </div>
+        <div id="tg-ligado" class="oculto">
+          <fieldset><legend>Quando avisar</legend>
+            <label class="marcar"><input type="radio" name="tg-modo" value="ninguem"> Só quando ninguém da equipe estiver no computador</label><br>
+            <label class="marcar"><input type="radio" name="tg-modo" value="sempre"> Toda mensagem nova de cliente</label>
+          </fieldset>
+          <p class="ajuda">"No computador" = com o app aberto e mexendo nele nos últimos 5 minutos. A mesma conversa avisa no máximo a cada 5 minutos.</p>
+          <div class="acoes-bloco"><button type="button" id="tg-testar" class="btn">Mandar teste</button><button type="button" id="tg-desligar" class="btn">Desligar</button></div>
+        </div>
+      </section>
+
       <section id="cfg-respostas" class="bloco oculto" aria-labelledby="cfg-respostas-titulo">
         <h2 id="cfg-respostas-titulo">Respostas automáticas</h2>
         <p class="apoio">Mensagens que o Atendimento manda sozinho quando o cliente escreve. Use <code>{nome}</code> para o primeiro nome do cliente. Só o administrador muda.</p>

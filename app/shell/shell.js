@@ -250,6 +250,43 @@ $('#aviso-testar').addEventListener('click', async () => {
     : 'Este computador não aceita avisos do sistema.';
 });
 
+// ---------- avisos no celular (Telegram) ----------
+let vigiaTelegram = null;
+function mostrarTelegram(t) {
+  $('#tg-desligado').classList.toggle('oculto', t.ligado);
+  $('#tg-ligado').classList.toggle('oculto', !t.ligado);
+  $('#tg-situacao').textContent = t.ligado ? `✅ Ligado desde ${new Date(t.ligadoEm).toLocaleDateString('pt-BR')}.` : 'Desligado neste momento.';
+  for (const r of document.querySelectorAll('input[name="tg-modo"]')) r.checked = r.value === t.modo;
+  if (t.ligado && vigiaTelegram) { clearInterval(vigiaTelegram); vigiaTelegram = null; $('#tg-link').textContent = ''; }
+}
+async function carregarTelegram() {
+  $('#tg-situacao').textContent = 'Conferindo…';
+  $('#tg-desligado').classList.add('oculto'); $('#tg-ligado').classList.add('oculto');
+  try { mostrarTelegram(await chamar(window.shell.conta.telegram.eu())); } catch (e) { $('#tg-situacao').textContent = e.message; }
+}
+$('#tg-ligar').addEventListener('click', async (ev) => {
+  try {
+    const r = await ocupado(ev.currentTarget, 'Abrindo o Telegram…', () => chamar(window.shell.conta.telegram.ligar()));
+    $('#tg-link').textContent = `Link (vale 15 minutos): ${r.link}`;
+    $('#tg-situacao').textContent = `Esperando você tocar em "Começar" na conversa com @${r.bot}…`;
+    clearInterval(vigiaTelegram);
+    let vezes = 0;
+    vigiaTelegram = setInterval(async () => {
+      if (++vezes > 100) { clearInterval(vigiaTelegram); vigiaTelegram = null; return; } // 5 min
+      try { const t = await chamar(window.shell.conta.telegram.eu()); if (t.ligado) mostrarTelegram(t); } catch { /* tenta de novo */ }
+    }, 3000);
+  } catch (e) { $('#tg-situacao').textContent = e.message; }
+});
+for (const r of document.querySelectorAll('input[name="tg-modo"]')) {
+  r.addEventListener('change', async () => { try { mostrarTelegram(await chamar(window.shell.conta.telegram.modo(r.value))); } catch (e) { $('#tg-situacao').textContent = e.message; } });
+}
+$('#tg-testar').addEventListener('click', async (ev) => {
+  try { await ocupado(ev.currentTarget, 'Mandando…', () => chamar(window.shell.conta.telegram.testar())); $('#tg-situacao').textContent = '✅ Teste enviado. Confira o Telegram.'; } catch (e) { $('#tg-situacao').textContent = e.message; }
+});
+$('#tg-desligar').addEventListener('click', async (ev) => {
+  try { mostrarTelegram(await ocupado(ev.currentTarget, 'Desligando…', () => chamar(window.shell.conta.telegram.desligar()))); } catch (e) { $('#tg-situacao').textContent = e.message; }
+});
+
 // ---------- configurações gerais ----------
 let ultimaAtualizacao = null;
 function textoAtualizacao(a) {
@@ -284,6 +321,7 @@ function prepararConfig() {
   mostrarAtualizacaoConfig(ultimaAtualizacao);
   window.shell.avisos.ler().then((a) => { $('#aviso-som').checked = a.som; });
   $('#aviso-resultado').textContent = '';
+  carregarTelegram();
   $('#config-titulo').focus();
 }
 // respostas automáticas (boas-vindas e ausência) — guardadas no servidor do Atendimento

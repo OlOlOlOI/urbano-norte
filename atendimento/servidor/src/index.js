@@ -22,6 +22,7 @@
 
 import * as contas from './contas.js';
 import * as automaticas from './automaticas.js';
+import * as telegram from './telegram.js';
 
 const GRAPH = 'https://graph.facebook.com/v27.0';
 const GRAPH_IG = 'https://graph.instagram.com/v27.0';
@@ -149,6 +150,16 @@ async function estadoAntes(db, waId) {
   return { existia: true, ultimaEntradaEm: c.ultima_entrada_em, autoEm: c.auto_em, ultimaSaidaHumanaEm: s && s.em };
 }
 
+/** Aviso no celular (Telegram) de quem pediu. Falha aqui nunca atrapalha o recebimento. */
+async function avisarCelular(db, env, msg, canal) {
+  try {
+    if (!telegram.ligado(env)) return;
+    const c = await db.prepare('SELECT COALESCE(apelido, nome, usuario) AS quem FROM conversas WHERE wa_id = ?').bind(msg.waId).first();
+    const quem = (c && c.quem) || (ehInstagram(msg.waId) ? 'Cliente do Instagram' : '+' + msg.waId);
+    await telegram.avisarMensagem(db, env, { waId: msg.waId, tipo: msg.tipo, texto: msg.texto, canal, nome: quem });
+  } catch (e) { console.error('[telegram] aviso', e); }
+}
+
 async function responderAutomatico(db, env, msg, canal, antes) {
   try {
     const cfg = await automaticas.ler(db);
@@ -243,6 +254,7 @@ async function processarInstagram(db, corpo, env) {
       const antes = await estadoAntes(db, contato);
       if (await salvarEntrada(db, msg, perfil.nome, { canal: 'instagram', usuario: perfil.usuario })) {
         novas++;
+        await avisarCelular(db, env, msg, 'instagram');
         await responderAutomatico(db, env, msg, 'instagram', antes);
       }
     }
@@ -334,7 +346,10 @@ export async function processarWebhook(db, corpo, env) {
         if (await salvarEntrada(db, msg, nomes.get(msg.waId))) {
           novas++;
           if (pediuParaSair(msg)) await descadastrar(db, env, msg.waId);
-          else await responderAutomatico(db, env, msg, 'whatsapp', antes);
+          else {
+            await avisarCelular(db, env, msg, 'whatsapp');
+            await responderAutomatico(db, env, msg, 'whatsapp', antes);
+          }
         }
       }
       for (const s of v.statuses || []) await atualizarStatus(db, s);
@@ -464,6 +479,17 @@ async function rotaWebhook(request, env, ctx) {
   return new Response('ok', { status: 200 });
 }
 
+// Mensagens que as pessoas mandam para o bot do Telegram (ligar e desligar os avisos).
+async function rotaTelegram(request, env, ctx) {
+  if (request.method !== 'POST' || !telegram.ligado(env)) return new Response('Não encontrado', { status: 404 });
+  if (!igualSeguro(request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '', await telegram.segredoWebhook(env))) return new Response('Proibido', { status: 403 });
+  let corpo;
+  try { corpo = await request.json(); } catch { return new Response('ok'); }
+  const tarefa = telegram.receber(env.DB, env, corpo).catch((e) => console.error('[telegram] receber', e));
+  if (ctx && ctx.waitUntil) ctx.waitUntil(tarefa); else await tarefa;
+  return new Response('ok');
+}
+
 const lerCorpo = async (request) => { try { const c = await request.json(); return c && typeof c === 'object' ? c : {}; } catch { return {}; } };
 const resposta = (r, montar = (d) => d) => (r.status === 200 ? json({ ok: true, ...montar(r.dados) }) : erro(r.status, r.erro));
 
@@ -504,6 +530,18 @@ async function rotaAtendimento(request, env, caminho, conta) {
   const db = env.DB;
   const url = new URL(request.url);
   const partes = caminho.split('/').filter(Boolean); // ['api', 'conversas', waId, acao]
+
+  // Avisos no celular (Telegram): cada pessoa liga o próprio.
+  if (caminho.startsWith('/api/telegram/')) {
+    if (!telegram.ligado(env)) return erro(503, 'O bot do Telegram ainda não foi ligado ao servidor (falta o TELEGRAM_TOKEN).');
+    try {
+      if (request.method === 'GET' && caminho === '/api/telegram/eu') return json({ ok: true, ...(await telegram.situacao(db, env, conta)) });
+      if (request.method === 'POST' && caminho === '/api/telegram/eu') { await telegram.mudar(db, conta, await lerCorpo(request)); return json({ ok: true, ...(await telegram.situacao(db, env, conta)) }); }
+      if (request.method === 'POST' && caminho === '/api/telegram/codigo') return json({ ok: true, ...(await telegram.gerarCodigo(db, env, conta, url.origin)) });
+      if (request.method === 'POST' && caminho === '/api/telegram/testar') { await telegram.testar(db, env, conta); return json({ ok: true }); }
+    } catch (e) { return erro(400, String((e && e.message) || e)); }
+    return erro(404, 'Rota não encontrada.');
+  }
 
   // Respostas automáticas: todos leem (o app mostra); só o administrador muda.
   if (caminho === '/api/ajustes/respostas') {
@@ -608,6 +646,8 @@ async function rotaAtendimento(request, env, caminho, conta) {
   }
 
   if (request.method === 'GET' && caminho === '/api/conversas') {
+    // app aberto E a pessoa mexeu no computador há pouco: o Telegram só avisa quem pediu "sempre"
+    if (url.searchParams.get('presente') === '1') await telegram.marcarVisto(db, conta);
     const estado = url.searchParams.get('estado');
     const busca = (url.searchParams.get('busca') || '').trim();
     let sql = 'SELECT * FROM conversas';
@@ -723,6 +763,7 @@ export default {
     const caminho = new URL(request.url).pathname.replace(/\/+$/, '') || '/';
     try {
       if (caminho === '/webhook') return await rotaWebhook(request, env, ctx);
+      if (caminho === '/telegram') return await rotaTelegram(request, env, ctx);
       if (caminho.startsWith('/api/')) return await rotaApi(request, env, caminho);
       if (caminho === '/') return new Response('Atendimento Urbano Norte: no ar.', { status: 200 });
       if (caminho === '/privacidade') return new Response(PRIVACIDADE, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });

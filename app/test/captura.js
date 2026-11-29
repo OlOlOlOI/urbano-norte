@@ -214,7 +214,10 @@ app.whenReady().then(async () => {
     await simular({ de: '556492937604', nome: 'Ana Paula', texto: 'Muito obrigada!! 🙏' });
     let chegou = false; // a tela confere o servidor a cada 4 s: espera até 10 s
     for (let i = 0; i < 20 && !chegou; i++) { await espera(500); chegou = await ta.executeJavaScript("[...document.querySelectorAll('.bolha.entrada')].some(b => b.textContent.includes('Muito obrigada'))"); }
-    conferir('atendimento: mensagem nova do cliente aparece sozinha na conversa aberta', chegou);
+    const visibilidade = await ta.executeJavaScript('document.visibilityState');
+    // com a tela do computador bloqueada/coberta a aba fica "hidden" e para de se atualizar sozinha (de propósito)
+    if (!chegou && visibilidade === 'hidden') relatorio.push('AVISO tela bloqueada/coberta: "mensagem aparece sozinha" não pôde ser conferida');
+    else conferir('atendimento: mensagem nova do cliente aparece sozinha na conversa aberta', chegou, chegou ? '' : `visibilidade=${visibilidade}`);
     for (let i = 0; i < 50 && !sons; i++) await espera(500);
     wcShell.send = enviarOriginal;
     conferir('avisos: mensagem nova do cliente toca o som de aviso', sons === 1, `sons=${sons}`);
@@ -262,6 +265,8 @@ app.whenReady().then(async () => {
     const passosCfg = await shellJs("document.getElementById('cfg-ligacao-passos').textContent");
     conferir('configurações: testar conexão mostra o resultado', passosCfg.length > 0, passosCfg.slice(0, 90));
     await capturar('6b-configuracoes');
+    const tgTexto = await shellJs("document.getElementById('tg-situacao').textContent");
+    conferir('configurações: Telegram sem token no servidor explica o que falta', /TELEGRAM_TOKEN/.test(tgTexto), tgTexto);
     const textoBv = await shellJs("document.getElementById('auto-bv-texto').value");
     conferir('configurações: respostas automáticas carregam do servidor (desligadas)', /Urbano Norte/.test(textoBv) && !(await shellJs("document.getElementById('auto-bv-ligada').checked")), textoBv.slice(0, 50));
     await shellJs("(() => { document.getElementById('auto-bv-ligada').checked = true; document.getElementById('auto-bv-texto').value = 'Olá, {nome}! Seja bem-vindo(a) à Urbano Norte.'; document.querySelector('#form-respostas button[type=submit]').click(); })()");

@@ -393,7 +393,11 @@ async function carregarMensagens(inicial) {
     || antes.apelido !== r.conversa.apelido || antes.nome !== r.conversa.nome;
   const editando = Boolean($('.conversa-topo input.apelido'));
   if (inicial || (mudouJanela && !editando)) desenharConversa(); else if (r.mensagens.length) desenharMensagens(false);
-  if (novaDoCliente && !inicial && document.visibilityState === 'visible') window.api.lida({ waId });
+  // só marca como lida com a janela em uso: com o app atrás de outra janela, a mensagem continua não lida e o aviso sai
+  if (novaDoCliente && !inicial) {
+    if (document.visibilityState === 'visible' && document.hasFocus()) window.api.lida({ waId });
+    else S.lerAoVoltar = waId;
+  }
 }
 
 async function abrir(waId) {
@@ -479,5 +483,10 @@ async function iniciar() {
 window.api.aoAtualizar(() => { if ($('#lista')) carregarLista(); });
 window.api.aoAbrir((waId) => { if ($('#lista')) abrir(waId); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && $('#lista')) { carregarLista(); carregarMensagens(false); } });
+// voltou para a janela com a conversa aberta: agora sim, marca como lida
+window.addEventListener('focus', () => {
+  const w = S.lerAoVoltar; S.lerAoVoltar = null;
+  if (w && w === S.atual) chamar(window.api.lida({ waId: w }), { calado: true });
+});
 iniciar();
 window.api.aoConta(() => { S.atual = null; iniciar(); }); // entrou ou saiu outra pessoa

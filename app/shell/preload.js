@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('shell', {
     painel: chamar('conta:painel'),
     diagnostico: chamar('conta:diagnostico'),
     respostas: { ler: chamar('conta:respostas:ler'), salvar: chamar('conta:respostas:salvar') },
+    telegram: { eu: chamar('conta:telegram:eu'), modo: chamar('conta:telegram:modo'), ligar: chamar('conta:telegram:ligar'), testar: chamar('conta:telegram:testar'), desligar: chamar('conta:telegram:desligar') },
     equipe: { listar: chamar('conta:equipe:listar'), criar: chamar('conta:equipe:criar'), alterar: chamar('conta:equipe:alterar') },
   },
 });

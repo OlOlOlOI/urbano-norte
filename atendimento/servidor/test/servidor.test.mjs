@@ -697,3 +697,78 @@ test('nome com "fonte diferente" no perfil vira letras normais (lista, busca e {
   assert.strictEqual(lista[0].nome, 'Pérola Moraes');
   assert.strictEqual(automaticas.preencher('Olá, {nome}!', '𝐉𝐨𝐧𝐲𝐬𝐨𝐧'), 'Olá, Jonyson!');
 });
+
+// ---------- avisos no celular (Telegram) ----------
+import * as telegram from '../src/telegram.js';
+// Telegram falso + Meta falsa: registra tudo que o servidor manda
+function telegramFalso() {
+  const original = globalThis.fetch;
+  const chamadas = [];
+  globalThis.fetch = async (url, op = {}) => {
+    const u = String(url);
+    const corpo = op.body && typeof op.body === 'string' ? JSON.parse(op.body) : null;
+    chamadas.push({ url: u, corpo });
+    let res = { ok: true, result: true };
+    if (u.endsWith('/getMe')) res = { ok: true, result: { username: 'UrbanoNorteAvisosBot' } };
+    if (u.endsWith('/sendMessage')) res = { ok: true, result: { message_id: 1 } };
+    if (u.includes('graph.facebook.com')) res = { messages: [{ id: 'wamid.X' }] };
+    return new Response(JSON.stringify(res), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  return { chamadas, msgs: () => chamadas.filter((c) => c.url.endsWith('/sendMessage')), restaurar: () => { globalThis.fetch = original; } };
+}
+const doTelegram = async (env, update, segredo) => chamar(env, '/telegram', { method: 'POST', body: JSON.stringify(update), headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': segredo ?? await telegram.segredoWebhook(env) } });
+
+test('Telegram: sem token fica desligado e avisa', async () => {
+  const env = ambiente();
+  const r = await api(env, '/api/telegram/eu');
+  assert.strictEqual(r.status, 503);
+});
+
+test('Telegram: liga pelo código, avisa mensagem nova quando ninguém está no computador e respeita os 5 minutos', async () => {
+  const env = { ...ambiente(), TELEGRAM_TOKEN: '123:ABC' };
+  const tg = telegramFalso();
+  try {
+    const cod = await (await api(env, '/api/telegram/codigo', { method: 'POST' })).json();
+    assert.match(cod.link, /^https:\/\/t\.me\/UrbanoNorteAvisosBot\?start=[a-f0-9]{24}$/);
+    const hook = tg.chamadas.find((c) => c.url.endsWith('/setWebhook'));
+    assert.strictEqual(hook.corpo.url, 'https://atendimento.exemplo/telegram');
+    const codigo = cod.link.split('=')[1];
+
+    // senha errada no aviso do Telegram é recusada
+    assert.strictEqual((await doTelegram(env, { message: { chat: { id: 555, type: 'private' }, text: `/start ${codigo}` } }, 'errada')).status, 403);
+    await doTelegram(env, { message: { chat: { id: 555, type: 'private' }, text: `/start ${codigo}` } });
+    assert.match(tg.msgs().pop().corpo.text, /Pronto, Rayan!/);
+    let eu = await (await api(env, '/api/telegram/eu')).json();
+    assert.strictEqual(eu.ligado, true); assert.strictEqual(eu.modo, 'ninguem');
+    // o mesmo código não serve de novo
+    await doTelegram(env, { message: { chat: { id: 777, type: 'private' }, text: `/start ${codigo}` } });
+    assert.match(tg.msgs().pop().corpo.text, /venceu ou já foi usado/);
+
+    // ninguém no computador: avisa
+    let antes = tg.msgs().length;
+    await webhook(env, mensagemCliente('wamid.TG1', 'Esqueci minha bolsa no carro', { de: '556400000010', nome: '𝐂𝐥𝐚𝐫𝐚 𝐒𝐨𝐮𝐳𝐚' }));
+    const aviso = tg.msgs().slice(antes);
+    assert.strictEqual(aviso.length, 1);
+    assert.strictEqual(aviso[0].corpo.chat_id, '555');
+    assert.strictEqual(aviso[0].corpo.text, '💬 Clara Souza (WhatsApp)\nEsqueci minha bolsa no carro');
+    // mesma conversa logo em seguida: não repete
+    antes = tg.msgs().length;
+    await webhook(env, mensagemCliente('wamid.TG2', 'Alguém aí?', { de: '556400000010' }));
+    assert.strictEqual(tg.msgs().length, antes);
+
+    // alguém com o app aberto e mexendo no computador: modo "ninguem" não avisa; modo "sempre" avisa
+    await api(env, '/api/conversas?estado=aberta&presente=1');
+    antes = tg.msgs().length;
+    await webhook(env, mensagemCliente('wamid.TG3', 'Oi', { de: '556400000011' }));
+    assert.strictEqual(tg.msgs().length, antes, 'tem gente no computador');
+    eu = await (await api(env, '/api/telegram/eu', { method: 'POST', body: JSON.stringify({ modo: 'sempre' }) })).json();
+    assert.strictEqual(eu.modo, 'sempre');
+    await webhook(env, mensagemCliente('wamid.TG4', 'Oi de novo', { de: '556400000012' }));
+    assert.strictEqual(tg.msgs().length, antes + 1);
+
+    // /parar desliga
+    await doTelegram(env, { message: { chat: { id: 555, type: 'private' }, text: '/parar' } });
+    eu = await (await api(env, '/api/telegram/eu')).json();
+    assert.strictEqual(eu.ligado, false);
+  } finally { tg.restaurar(); }
+});

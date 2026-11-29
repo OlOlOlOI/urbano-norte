@@ -4,7 +4,7 @@
 // O token do WhatsApp fica só no servidor. No app unificado, quem entra é a CONTA da pessoa (login, app/conta.js):
 // o app passa `pedir` e `sessao` em registrar() e o Atendimento usa essa sessão. Sem isso (modo antigo),
 // usa o endereço e a chave guardados aqui (cifrados).
-const { app, ipcMain, safeStorage, shell, Notification, dialog } = require('electron');
+const { app, ipcMain, safeStorage, shell, Notification, dialog, powerMonitor } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -100,7 +100,10 @@ let vigia = null;
 async function conferirNovidades() {
   if (!configurado()) { aoNaoLidas(0); return; }
   let r;
-  try { r = await chamarServidor('/api/conversas?estado=aberta'); } catch { return; } // sem internet: tenta no próximo ciclo
+  // "presente": alguém mexeu no computador nos últimos 5 min (o servidor só avisa no celular quando ninguém está presente)
+  let presente = 0;
+  try { presente = powerMonitor.getSystemIdleTime() < 300 ? 1 : 0; } catch { /* sem o dado: conta como ausente */ }
+  try { r = await chamarServidor(`/api/conversas?estado=aberta&presente=${presente}`); } catch { return; } // sem internet: tenta no próximo ciclo
   aoNaoLidas(r.naoLidas || 0);
   const primeiraVez = ultimoTotal === null;
   for (const c of r.conversas) {

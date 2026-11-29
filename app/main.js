@@ -179,6 +179,15 @@ hConta('conta:diagnostico', async () => {
 });
 hConta('conta:respostas:ler', () => conta.pedir('/api/ajustes/respostas'));
 hConta('conta:respostas:salvar', (d) => conta.pedir('/api/ajustes/respostas', { metodo: 'POST', corpo: d || {} }));
+hConta('conta:telegram:eu', () => conta.pedir('/api/telegram/eu'));
+hConta('conta:telegram:modo', (modo) => conta.pedir('/api/telegram/eu', { metodo: 'POST', corpo: { modo } }));
+hConta('conta:telegram:desligar', () => conta.pedir('/api/telegram/eu', { metodo: 'POST', corpo: { desligar: true } }));
+hConta('conta:telegram:testar', () => conta.pedir('/api/telegram/testar', { metodo: 'POST' }));
+hConta('conta:telegram:ligar', async () => {
+  const r = await conta.pedir('/api/telegram/codigo', { metodo: 'POST' });
+  if (/^https:\/\/t\.me\/[\w]+\?start=[a-f0-9]+$/.test(r.link)) shell.openExternal(r.link); // só o link do bot
+  return r;
+});
 hConta('conta:painel', (nome) => { if (conta.estado().logado) abrirPainel(['equipe', 'senha', 'config'].includes(nome) ? nome : null); return painel; });
 hConta('conta:menu', () => {
   const e = conta.estado();

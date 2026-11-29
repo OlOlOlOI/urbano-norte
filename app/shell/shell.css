@@ -157,3 +157,5 @@ body.com-painel nav button[aria-selected="true"] { border-bottom-color: transpar
 .painel .faixa input { width: 120px; }
 .salvo { align-self: center; color: var(--verde-escuro, #007a43); font-weight: 600; }
 code { background: #eef1ee; border-radius: 4px; padding: 1px 5px; }
+
+.link-copiar { user-select: all; word-break: break-all; }
