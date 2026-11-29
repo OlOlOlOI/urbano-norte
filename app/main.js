@@ -146,6 +146,8 @@ hConta('conta:diagnostico', async () => {
   if (conta.estado().usuario?.papel !== 'admin') throw new Error('Só o administrador testa a conexão.');
   return conta.pedir('/api/diagnostico', { metodo: 'POST' });
 });
+hConta('conta:respostas:ler', () => conta.pedir('/api/ajustes/respostas'));
+hConta('conta:respostas:salvar', (d) => conta.pedir('/api/ajustes/respostas', { metodo: 'POST', corpo: d || {} }));
 hConta('conta:painel', (nome) => { if (conta.estado().logado) abrirPainel(['equipe', 'senha', 'config'].includes(nome) ? nome : null); return painel; });
 hConta('conta:menu', () => {
   const e = conta.estado();

@@ -139,3 +139,21 @@ body.com-painel nav button[aria-selected="true"] { border-bottom-color: transpar
 .passos li.falha { border-left-color: #b42318; }
 .passos li div { color: #555; font-size: 14px; margin-top: 2px; }
 #config-titulo:focus { outline: none; }
+
+/* Respostas automáticas */
+.bloco fieldset { border: 0; padding: 0; margin: 16px 0 0; }
+.bloco legend { font-weight: 600; padding: 0; margin-bottom: 8px; }
+.marcar { display: inline-flex !important; align-items: center; gap: 6px; font-weight: 500 !important; margin: 0 16px 0 0 !important; cursor: pointer; }
+.painel .marcar input { width: auto; margin: 0; accent-color: var(--verde); }
+.resposta { border-top: 1px solid #e6e9e7; margin-top: 16px; padding-top: 14px; }
+.resposta .ajuda { margin: 6px 0 8px; display: block; }
+.painel textarea { width: 100%; box-sizing: border-box; font: inherit; border: 1.5px solid #d8ddd9; border-radius: 8px; padding: 10px 12px; resize: vertical; }
+.painel textarea:focus { outline: 2px solid var(--verde); border-color: var(--verde); }
+.painel input.numero { width: 64px; display: inline-block; padding: 4px 6px; margin: 0 4px; }
+.dias-semana { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.marcar.dia { margin: 0 !important; border: 1.5px solid #d8ddd9; border-radius: 999px; padding: 4px 12px; }
+.faixas { display: grid; gap: 8px; margin-bottom: 10px; }
+.faixa { display: flex; align-items: center; gap: 8px; }
+.painel .faixa input { width: 120px; }
+.salvo { align-self: center; color: var(--verde-escuro, #007a43); font-weight: 600; }
+code { background: #eef1ee; border-radius: 4px; padding: 1px 5px; }

@@ -246,6 +246,15 @@ app.whenReady().then(async () => {
     const passosCfg = await shellJs("document.getElementById('cfg-ligacao-passos').textContent");
     conferir('configurações: testar conexão mostra o resultado', passosCfg.length > 0, passosCfg.slice(0, 90));
     await capturar('6b-configuracoes');
+    const textoBv = await shellJs("document.getElementById('auto-bv-texto').value");
+    conferir('configurações: respostas automáticas carregam do servidor (desligadas)', /Urbano Norte/.test(textoBv) && !(await shellJs("document.getElementById('auto-bv-ligada').checked")), textoBv.slice(0, 50));
+    await shellJs("(() => { document.getElementById('auto-bv-ligada').checked = true; document.getElementById('auto-bv-texto').value = 'Olá, {nome}! Seja bem-vindo(a) à Urbano Norte.'; document.querySelector('#form-respostas button[type=submit]').click(); })()");
+    await espera(1500);
+    const salvoAuto = await shellJs("document.getElementById('auto-ok').textContent + '|' + document.getElementById('auto-erro').textContent");
+    conferir('configurações: salvar liga a mensagem de boas-vindas', /Ligadas: boas-vindas/.test(salvoAuto), salvoAuto);
+    await shellJs("document.getElementById('cfg-respostas').scrollIntoView()");
+    await espera(300);
+    await capturar('6c-respostas-automaticas');
     await shellJs("document.getElementById('cfg-btn-disparo').click()");
     await espera(1500);
     const rotaDisparo = await t.disparo.webContents.executeJavaScript("(document.querySelector('#tela h1') || {}).textContent || ''");

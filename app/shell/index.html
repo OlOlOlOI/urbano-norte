@@ -134,6 +134,39 @@
         <ul id="cfg-ligacao-passos" class="passos oculto" aria-live="polite"></ul>
       </section>
 
+      <section id="cfg-respostas" class="bloco oculto" aria-labelledby="cfg-respostas-titulo">
+        <h2 id="cfg-respostas-titulo">Respostas automáticas</h2>
+        <p class="apoio">Mensagens que o Atendimento manda sozinho quando o cliente escreve. Use <code>{nome}</code> para o primeiro nome do cliente. Só o administrador muda.</p>
+        <form id="form-respostas" autocomplete="off">
+          <fieldset class="canais-auto"><legend>Responder em</legend>
+            <label class="marcar"><input type="checkbox" id="auto-wa"> WhatsApp</label>
+            <label class="marcar"><input type="checkbox" id="auto-ig"> Instagram</label>
+          </fieldset>
+
+          <div class="resposta">
+            <label class="marcar interruptor"><input type="checkbox" id="auto-bv-ligada"> <strong>Boas-vindas</strong></label>
+            <p class="ajuda">Vai para quem escreve pela primeira vez ou volta depois de
+              <input id="auto-dias" type="number" min="1" max="90" class="numero" aria-label="dias sem falar"> dias sem falar.</p>
+            <textarea id="auto-bv-texto" rows="3" maxlength="1000" aria-label="Mensagem de boas-vindas"></textarea>
+          </div>
+
+          <div class="resposta">
+            <label class="marcar interruptor"><input type="checkbox" id="auto-au-ligada"> <strong>Ausência (fora do horário)</strong></label>
+            <p class="ajuda">Vai quando o cliente escreve fora do horário de atendimento (no lugar das boas-vindas), no máximo uma vez a cada 12 h, e não vai se alguém da equipe respondeu nas últimas 2 h.</p>
+            <textarea id="auto-au-texto" rows="3" maxlength="1000" aria-label="Mensagem de ausência"></textarea>
+          </div>
+
+          <fieldset><legend>Horário de atendimento <span class="ajuda">(hora de Rio Verde)</span></legend>
+            <div id="auto-dias-semana" class="dias-semana"></div>
+            <div id="auto-faixas" class="faixas"></div>
+            <button type="button" id="auto-mais-faixa" class="btn mini">+ Horário</button>
+          </fieldset>
+
+          <p id="auto-erro" class="erro-campo" role="alert"></p>
+          <div class="acoes-bloco"><button type="submit" class="btn principal">Salvar respostas automáticas</button><span id="auto-ok" class="salvo" role="status"></span></div>
+        </form>
+      </section>
+
       <section class="bloco" aria-labelledby="cfg-disparo-titulo">
         <h2 id="cfg-disparo-titulo">Disparo</h2>
         <p class="apoio">Pasta compartilhada, planilha, envio real e limites ficam nas configurações do Disparo.</p>

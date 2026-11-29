@@ -613,3 +613,87 @@ test('arquivo do Instagram: pede com User-Agent (sem ele a Meta manda uma págin
     assert.strictEqual((await api(env, `/api/midia/${midiaId}`)).status, 502);
   } finally { globalThis.fetch = original; }
 });
+
+// ---------- respostas automáticas ----------
+import * as automaticas from '../src/automaticas.js';
+// horários em Rio Verde (UTC-3): 2026-11-30 é segunda-feira
+const RV = (iso) => Date.parse(iso + '-03:00');
+
+test('respostas automáticas: horário de atendimento em Rio Verde (UTC-3)', () => {
+  const h = automaticas.PADRAO.horario;
+  assert.strictEqual(automaticas.dentroDoHorario(h, RV('2026-11-30T09:00')), true);
+  assert.strictEqual(automaticas.dentroDoHorario(h, RV('2026-11-30T10:59')), true);
+  assert.strictEqual(automaticas.dentroDoHorario(h, RV('2026-11-30T11:00')), false); // almoço
+  assert.strictEqual(automaticas.dentroDoHorario(h, RV('2026-11-30T14:30')), true);
+  assert.strictEqual(automaticas.dentroDoHorario(h, RV('2026-11-30T17:00')), false);
+  assert.strictEqual(automaticas.dentroDoHorario(h, RV('2026-11-28T10:00')), false); // sábado
+});
+
+test('respostas automáticas: quem recebe o quê', () => {
+  const cfg = JSON.parse(JSON.stringify(automaticas.PADRAO));
+  cfg.boasVindas.ligada = true; cfg.ausencia.ligada = true;
+  const no = RV('2026-11-30T10:00'), fora = RV('2026-11-30T20:00');
+  const d = (antes, quando, extra = {}) => automaticas.decidir(cfg, { canal: 'whatsapp', tipo: 'text', antes, quando, ...extra });
+  assert.strictEqual(d({ existia: false }, no), 'boasVindas');
+  assert.strictEqual(d({ existia: true, ultimaEntradaEm: no - 3600e3 }, no), null, 'falou há 1 h: não repete');
+  assert.strictEqual(d({ existia: true, ultimaEntradaEm: no - 15 * 864e5 }, no), 'boasVindas', 'voltou depois de 14 dias');
+  assert.strictEqual(d({ existia: false }, fora), 'ausencia', 'fora do horário vai só a ausência');
+  assert.strictEqual(d({ existia: true, ultimaEntradaEm: fora - 60e3, autoEm: fora - 3600e3 }, fora), null, 'ausência no máximo a cada 12 h');
+  assert.strictEqual(d({ existia: true, ultimaEntradaEm: fora - 60e3, ultimaSaidaHumanaEm: fora - 600e3 }, fora), null, 'equipe ainda conversando');
+  assert.strictEqual(d({ existia: false }, no, { tipo: 'reaction' }), null);
+  assert.strictEqual(d({ existia: false }, no, { canal: 'instagram' }), 'boasVindas');
+  cfg.canais.instagram = false;
+  assert.strictEqual(d({ existia: false }, no, { canal: 'instagram' }), null);
+  cfg.ausencia.ligada = false;
+  assert.strictEqual(d({ existia: false }, fora), 'boasVindas', 'sem ausência, fora do horário vai a de boas-vindas');
+  assert.strictEqual(automaticas.preencher('Olá, {nome}! Tudo bem?', 'Maria Clara'), 'Olá, Maria! Tudo bem?');
+  assert.strictEqual(automaticas.preencher('Olá, {nome}! Tudo bem?', ''), 'Olá! Tudo bem?');
+});
+
+test('respostas automáticas: nascem desligadas; só o admin liga; a boas-vindas sai uma vez e aparece na conversa', async () => {
+  const env = ambiente();
+  let r = await (await api(env, '/api/ajustes/respostas')).json();
+  assert.strictEqual(r.respostas.boasVindas.ligada, false);
+  assert.strictEqual(r.respostas.ausencia.ligada, false);
+
+  // desligadas: cliente escreve e nada sai
+  let meta = metaFalsa();
+  await webhook(env, mensagemCliente('wamid.AUTO0', 'oi', { de: '556400000001' }));
+  meta.restaurar();
+  assert.strictEqual(meta.chamadas.length, 0);
+
+  // texto vazio com a mensagem ligada é recusado
+  const ruim = await api(env, '/api/ajustes/respostas', { method: 'POST', body: JSON.stringify({ ...automaticas.PADRAO, boasVindas: { ligada: true, texto: ' ' } }) });
+  assert.strictEqual(ruim.status, 400);
+
+  // liga as boas-vindas para o dia todo, todos os dias (para o teste não depender da hora)
+  const cfg = { ...automaticas.PADRAO, boasVindas: { ligada: true, texto: 'Olá, {nome}! Já vamos te responder.' }, horario: { dias: [0, 1, 2, 3, 4, 5, 6], faixas: [['00:00', '23:59']] } };
+  r = await (await api(env, '/api/ajustes/respostas', { method: 'POST', body: JSON.stringify(cfg) })).json();
+  assert.strictEqual(r.ok, true);
+
+  meta = metaFalsa({ messages: [{ id: 'wamid.BV1' }] });
+  await webhook(env, mensagemCliente('wamid.AUTO1', 'Bom dia', { de: '556400000002', nome: 'Joana Lima' }));
+  await webhook(env, mensagemCliente('wamid.AUTO2', 'Preciso de ajuda', { de: '556400000002', nome: 'Joana Lima' }));
+  meta.restaurar();
+  const envios = meta.chamadas.filter((c) => c.url.endsWith('/999/messages'));
+  assert.strictEqual(envios.length, 1, 'só na primeira mensagem');
+  assert.strictEqual(envios[0].corpo.text.body, 'Olá, Joana! Já vamos te responder.');
+  const msgs = (await (await api(env, '/api/conversas/556400000002/mensagens')).json()).mensagens;
+  const auto = msgs.find((m) => m.direcao === 'saida');
+  assert.strictEqual(auto.operador, 'Resposta automática');
+
+  // atendente não muda
+  await api(env, '/api/equipe', { method: 'POST', body: JSON.stringify({ nome: 'Ana', usuario: 'ana', senha: 'senha-da-ana', papel: 'atendente' }) });
+  const tokAna = (await (await chamar(env, '/api/conta/entrar', jsonPost({ usuario: 'ana', senha: 'senha-da-ana' }))).json()).token;
+  const proibido = await chamar(env, '/api/ajustes/respostas', { method: 'POST', body: JSON.stringify(cfg), headers: { Authorization: `Bearer ${tokAna}`, 'Content-Type': 'application/json' } });
+  assert.strictEqual(proibido.status, 403);
+});
+
+test('nome com "fonte diferente" no perfil vira letras normais (lista, busca e {nome})', async () => {
+  const env = ambiente();
+  await webhook(env, mensagemCliente('wamid.FONTE', 'oi', { de: '556400000003', nome: '𝓟𝓮́𝓻𝓸𝓵𝓪 𝓜𝓸𝓻𝓪𝓮𝓼' }));
+  const lista = (await (await api(env, '/api/conversas?busca=P%C3%A9rola')).json()).conversas;
+  assert.strictEqual(lista.length, 1);
+  assert.strictEqual(lista[0].nome, 'Pérola Moraes');
+  assert.strictEqual(automaticas.preencher('Olá, {nome}!', '𝐉𝐨𝐧𝐲𝐬𝐨𝐧'), 'Olá, Jonyson!');
+});

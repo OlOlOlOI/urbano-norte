@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS conversas (
   ultima_entrada_em INTEGER,         -- última mensagem DO CLIENTE: abre a janela de 24 h
   nao_lidas INTEGER NOT NULL DEFAULT 0,
   estado TEXT NOT NULL DEFAULT 'aberta', -- aberta | resolvida
-  atualizada_em INTEGER NOT NULL
+  atualizada_em INTEGER NOT NULL,
+  auto_em INTEGER                    -- última resposta automática (boas-vindas/ausência) para este contato
 );
 
 CREATE TABLE IF NOT EXISTS mensagens (
@@ -67,4 +68,12 @@ CREATE TABLE IF NOT EXISTS descadastros (
   wa_id TEXT PRIMARY KEY,            -- número do WhatsApp (só dígitos, como a Meta manda)
   criado_em INTEGER NOT NULL,
   origem TEXT                        -- ex.: botao
+);
+
+-- Ajustes do Atendimento guardados no servidor (ex.: respostas_automaticas, ver src/automaticas.js).
+CREATE TABLE IF NOT EXISTS ajustes (
+  chave TEXT PRIMARY KEY,
+  valor TEXT NOT NULL,               -- JSON
+  atualizado_em INTEGER NOT NULL,
+  atualizado_por TEXT
 );

@@ -21,6 +21,7 @@
 //   IG_APP_SECRET   chave secreta do app do Instagram, se for diferente da APP_SECRET (confere a assinatura)
 
 import * as contas from './contas.js';
+import * as automaticas from './automaticas.js';
 
 const GRAPH = 'https://graph.facebook.com/v27.0';
 const GRAPH_IG = 'https://graph.instagram.com/v27.0';
@@ -114,8 +115,9 @@ const RESPOSTA_SAIR = 'Pronto! Você não vai mais receber as nossas mensagens d
 export const pediuParaSair = (msg) => msg.tipo === 'button' && (msg.botao === PAYLOAD_SAIR || /^\s*n[ãa]o quero receber\s*$/i.test(msg.texto || ''));
 
 // ---------- banco ----------
-async function salvarEntrada(db, msg, nome, { canal = 'whatsapp', usuario = null } = {}) {
+async function salvarEntrada(db, msg, nomePerfil, { canal = 'whatsapp', usuario = null } = {}) {
   const t = agora();
+  const nome = automaticas.limparNome(nomePerfil); // letras "de fonte diferente" viram letras normais
   const ja = await db.prepare('SELECT id FROM mensagens WHERE id = ?').bind(msg.id).first();
   if (ja) return false; // a Meta pode reenviar o mesmo webhook
   await db.batch([
@@ -136,6 +138,28 @@ async function salvarEntrada(db, msg, nome, { canal = 'whatsapp', usuario = null
       .bind(msg.waId, canal, nome || null, usuario || null, resumoDe(msg.tipo, msg.texto), msg.quando, msg.quando, t),
   ]);
   return true;
+}
+
+// ---------- respostas automáticas (src/automaticas.js) ----------
+/** Como estava a conversa antes desta mensagem (para decidir boas-vindas/ausência). */
+async function estadoAntes(db, waId) {
+  const c = await db.prepare('SELECT ultima_entrada_em, auto_em, nome, apelido FROM conversas WHERE wa_id = ?').bind(waId).first();
+  if (!c) return { existia: false };
+  const s = await db.prepare("SELECT MAX(criada_em) em FROM mensagens WHERE wa_id = ? AND direcao = 'saida' AND COALESCE(operador, '') NOT IN ('Resposta automática', 'Automático')").bind(waId).first();
+  return { existia: true, ultimaEntradaEm: c.ultima_entrada_em, autoEm: c.auto_em, ultimaSaidaHumanaEm: s && s.em };
+}
+
+async function responderAutomatico(db, env, msg, canal, antes) {
+  try {
+    const cfg = await automaticas.ler(db);
+    const qual = automaticas.decidir(cfg, { canal, tipo: msg.tipo, antes, quando: agora() });
+    if (!qual) return;
+    const c = await db.prepare('SELECT nome FROM conversas WHERE wa_id = ?').bind(msg.waId).first();
+    const texto = automaticas.preencher(cfg[qual].texto, c && c.nome);
+    const r = await enviarTexto(env, db, msg.waId, texto, 'Resposta automática');
+    if (r.status === 200) await db.prepare('UPDATE conversas SET auto_em = ? WHERE wa_id = ?').bind(agora(), msg.waId).run();
+    else console.error('[resposta automática]', r.status, await r.text());
+  } catch (e) { console.error('[resposta automática]', e); }
 }
 
 // ---------- Instagram (mensagens diretas) ----------
@@ -216,7 +240,11 @@ async function processarInstagram(db, corpo, env) {
       }
       const existe = await db.prepare('SELECT nome FROM conversas WHERE wa_id = ?').bind(contato).first();
       const perfil = existe && existe.nome ? {} : await perfilInstagram(env, cliente);
-      if (await salvarEntrada(db, msg, perfil.nome, { canal: 'instagram', usuario: perfil.usuario })) novas++;
+      const antes = await estadoAntes(db, contato);
+      if (await salvarEntrada(db, msg, perfil.nome, { canal: 'instagram', usuario: perfil.usuario })) {
+        novas++;
+        await responderAutomatico(db, env, msg, 'instagram', antes);
+      }
     }
   }
   return novas;
@@ -301,9 +329,12 @@ export async function processarWebhook(db, corpo, env) {
       const nomes = new Map((v.contacts || []).map((c) => [c.wa_id, c.profile && c.profile.name]));
       for (const m of v.messages || []) {
         const msg = lerMensagemMeta(m);
-        if (msg.id && msg.waId && await salvarEntrada(db, msg, nomes.get(msg.waId))) {
+        if (!msg.id || !msg.waId) continue;
+        const antes = await estadoAntes(db, msg.waId);
+        if (await salvarEntrada(db, msg, nomes.get(msg.waId))) {
           novas++;
           if (pediuParaSair(msg)) await descadastrar(db, env, msg.waId);
+          else await responderAutomatico(db, env, msg, 'whatsapp', antes);
         }
       }
       for (const s of v.statuses || []) await atualizarStatus(db, s);
@@ -473,6 +504,18 @@ async function rotaAtendimento(request, env, caminho, conta) {
   const db = env.DB;
   const url = new URL(request.url);
   const partes = caminho.split('/').filter(Boolean); // ['api', 'conversas', waId, acao]
+
+  // Respostas automáticas: todos leem (o app mostra); só o administrador muda.
+  if (caminho === '/api/ajustes/respostas') {
+    if (request.method === 'GET') return json({ ok: true, respostas: await automaticas.ler(db), padrao: automaticas.PADRAO });
+    if (request.method === 'POST') {
+      if (conta.papel !== 'admin') return erro(403, 'Só o administrador muda as respostas automáticas.');
+      const v = automaticas.validar(await lerCorpo(request));
+      if (!v.ok) return erro(400, v.erro);
+      await automaticas.salvar(db, v.cfg, conta.nome);
+      return json({ ok: true, respostas: v.cfg });
+    }
+  }
 
   if (request.method === 'GET' && caminho === '/api/status') {
     return json({ ok: true, numero: env.PHONE_NUMBER_ID || null, versao: 1 });

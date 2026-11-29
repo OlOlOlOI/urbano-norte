@@ -248,10 +248,56 @@ function prepararConfig() {
   const admin = u.papel === 'admin';
   $('#cfg-btn-equipe').classList.toggle('oculto', !admin);
   $('#cfg-ligacao').classList.toggle('oculto', !admin);
+  $('#cfg-respostas').classList.toggle('oculto', !admin);
+  if (admin) carregarRespostas();
   $('#cfg-ligacao-passos').classList.add('oculto');
   mostrarAtualizacaoConfig(ultimaAtualizacao);
   $('#config-titulo').focus();
 }
+// respostas automáticas (boas-vindas e ausência) — guardadas no servidor do Atendimento
+const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+function linhaFaixa(ini = '09:00', fim = '11:00') {
+  const linha = el('div', { class: 'faixa' },
+    el('input', { type: 'time', value: ini, 'aria-label': 'Começa às', required: '' }), ' até ',
+    el('input', { type: 'time', value: fim, 'aria-label': 'Termina às', required: '' }),
+    el('button', { type: 'button', class: 'btn mini', 'aria-label': 'Tirar este horário', onclick: () => linha.remove() }, 'Tirar'));
+  return linha;
+}
+function mostrarRespostas(r) {
+  $('#auto-wa').checked = r.canais.whatsapp; $('#auto-ig').checked = r.canais.instagram;
+  $('#auto-bv-ligada').checked = r.boasVindas.ligada; $('#auto-bv-texto').value = r.boasVindas.texto;
+  $('#auto-au-ligada').checked = r.ausencia.ligada; $('#auto-au-texto').value = r.ausencia.texto;
+  $('#auto-dias').value = r.diasSemFalar;
+  $('#auto-dias-semana').replaceChildren(...DIAS.map((d, i) => el('label', { class: 'marcar dia' },
+    el('input', { type: 'checkbox', value: String(i), ...(r.horario.dias.includes(i) ? { checked: '' } : {}) }), d)));
+  $('#auto-faixas').replaceChildren(...r.horario.faixas.map(([a, b]) => linhaFaixa(a, b)));
+}
+async function carregarRespostas() {
+  $('#auto-erro').textContent = ''; $('#auto-ok').textContent = '';
+  try { mostrarRespostas((await chamar(window.shell.conta.respostas.ler())).respostas); } catch (e) { $('#auto-erro').textContent = e.message; }
+}
+$('#auto-mais-faixa').addEventListener('click', () => { if ($('#auto-faixas').children.length < 4) $('#auto-faixas').append(linhaFaixa('14:00', '17:00')); });
+$('#form-respostas').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  $('#auto-erro').textContent = ''; $('#auto-ok').textContent = '';
+  const dados = {
+    canais: { whatsapp: $('#auto-wa').checked, instagram: $('#auto-ig').checked },
+    boasVindas: { ligada: $('#auto-bv-ligada').checked, texto: $('#auto-bv-texto').value },
+    ausencia: { ligada: $('#auto-au-ligada').checked, texto: $('#auto-au-texto').value },
+    diasSemFalar: Number($('#auto-dias').value),
+    horario: {
+      dias: [...document.querySelectorAll('#auto-dias-semana input:checked')].map((i) => Number(i.value)),
+      faixas: [...document.querySelectorAll('#auto-faixas .faixa')].map((f) => [...f.querySelectorAll('input')].map((i) => i.value)),
+    },
+  };
+  try {
+    const r = await ocupado(ev.submitter || $('#form-respostas button[type=submit]'), 'Salvando…', () => chamar(window.shell.conta.respostas.salvar(dados)));
+    mostrarRespostas(r.respostas);
+    const ligadas = [r.respostas.boasVindas.ligada && 'boas-vindas', r.respostas.ausencia.ligada && 'ausência'].filter(Boolean);
+    $('#auto-ok').textContent = ligadas.length ? `Salvo. Ligadas: ${ligadas.join(' e ')}.` : 'Salvo. As respostas automáticas estão desligadas.';
+  } catch (e) { $('#auto-erro').textContent = e.message; }
+});
+
 $('#cfg-btn-senha').addEventListener('click', () => window.shell.conta.painel('senha'));
 $('#cfg-btn-equipe').addEventListener('click', () => window.shell.conta.painel('equipe'));
 $('#cfg-btn-disparo').addEventListener('click', () => window.shell.configDisparo());

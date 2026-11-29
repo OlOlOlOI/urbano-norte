@@ -16,8 +16,10 @@ Aba **Atendimento** do app unificado: as conversas do **WhatsApp** e as **mensag
 - Mandar foto (JPG/PNG até 5 MB) ou PDF (até 16 MB): botão 📎 ou colar a imagem na resposta (Ctrl+V/Cmd+V), com legenda. Só WhatsApp por enquanto (no Instagram a Meta exige o arquivo num endereço público).
 - Foto e áudio recebidos: o app reconhece o tipo pelo conteúdo do arquivo (o CDN do Instagram manda como "octet-stream"). Foto/vídeo de visualização única do Instagram não chega pela API: aparece um aviso.
 - Renomear contato (✎ ao lado do nome): o nome dado pela equipe vale para todos os computadores e entra na busca; vazio volta ao nome do perfil. O nome do perfil do WhatsApp só se atualiza quando o cliente manda mensagem nova (o WhatsApp não avisa troca de nome). Perfil sem letras ("-", emoji) aparece pelo número.
+- Salvar no computador foto (na foto ampliada), áudio (link embaixo do player) e documento (⬇ ao lado do "Abrir").
+- Respostas automáticas (Configurações → Respostas automáticas, só o administrador; `src/automaticas.js`, tabela `ajustes`): boas-vindas para quem escreve pela primeira vez ou volta depois de N dias (padrão 14), e ausência fora do horário de atendimento (hora de Rio Verde, UTC-3), no máximo 1 vez a cada 12 h por contato e não se a equipe respondeu nas últimas 2 h. Fora do horário vai só a ausência. `{nome}` vira o primeiro nome. Nascem desligadas. Aparecem na conversa como "Resposta automática".
 
-Ainda não: enviar fotos/arquivos/áudio, responder com modelo aprovado fora das 24 h, transferir conversa entre pessoas.
+Ainda não: enviar áudio, responder com modelo aprovado fora das 24 h, transferir conversa entre pessoas.
 
 ## Instagram
 - Banco: rode uma vez `npx wrangler d1 execute atendimento-urbano-norte --remote --file=migracoes/001-instagram.sql` (já feito em 2026-11-25).

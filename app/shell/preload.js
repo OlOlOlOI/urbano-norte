@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('shell', {
     menu: chamar('conta:menu'),
     painel: chamar('conta:painel'),
     diagnostico: chamar('conta:diagnostico'),
+    respostas: { ler: chamar('conta:respostas:ler'), salvar: chamar('conta:respostas:salvar') },
     equipe: { listar: chamar('conta:equipe:listar'), criar: chamar('conta:equipe:criar'), alterar: chamar('conta:equipe:alterar') },
   },
 });
