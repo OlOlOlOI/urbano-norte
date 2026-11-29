@@ -34,7 +34,13 @@ async function capturar(nome) {
   const visivel = [principal.aba(), telas[principal.aba()]];
   fs.writeFileSync(path.join(saida, `${nome}-barra.png`), img.toPNG());
   if (principal.painel()) return; // login/equipe: o painel é a própria janela, as abas estão escondidas
-  fs.writeFileSync(path.join(saida, `${nome}-tela.png`), (await visivel[1].webContents.capturePage()).toPNG());
+  try {
+    fs.writeFileSync(path.join(saida, `${nome}-tela.png`), (await visivel[1].webContents.capturePage()).toPNG());
+  } catch (e) {
+    // tela do computador bloqueada/desligada: sem captura, mas as conferências continuam
+    if (!/display surface/i.test(String(e && e.message))) throw e;
+    if (!capturar.avisou) { capturar.avisou = true; relatorio.push('AVISO tela bloqueada: capturas das abas puladas'); }
+  }
 }
 
 const shellJs = (js) => principal.janela().webContents.executeJavaScript(js);
@@ -200,10 +206,20 @@ app.whenReady().then(async () => {
     const fotoEnviada = await ta.executeJavaScript("(() => { const b = [...document.querySelectorAll('.bolha.saida')].pop(); return b ? { img: !!b.querySelector('img'), texto: b.textContent } : null; })()");
     conferir('atendimento: manda foto com legenda e ela aparece na conversa', fotoEnviada && fotoEnviada.img && /Comprovante da corrida/.test(fotoEnviada.texto), JSON.stringify(fotoEnviada));
     conferir('atendimento: resposta enviada aparece com o nome de quem respondeu', /Rayan/.test(ultima) && /guardou sua bolsa/.test(ultima), ultima.slice(0, 80));
+    // conta os "toca o som" que o app manda para a barra (a vigia confere o servidor a cada 20 s)
+    let sons = 0;
+    const wcShell = principal.janela().webContents;
+    const enviarOriginal = wcShell.send.bind(wcShell);
+    wcShell.send = (canal, ...a) => { if (canal === 'shell:som') sons++; return enviarOriginal(canal, ...a); };
     await simular({ de: '556492937604', nome: 'Ana Paula', texto: 'Muito obrigada!! 🙏' });
     let chegou = false; // a tela confere o servidor a cada 4 s: espera até 10 s
     for (let i = 0; i < 20 && !chegou; i++) { await espera(500); chegou = await ta.executeJavaScript("[...document.querySelectorAll('.bolha.entrada')].some(b => b.textContent.includes('Muito obrigada'))"); }
     conferir('atendimento: mensagem nova do cliente aparece sozinha na conversa aberta', chegou);
+    for (let i = 0; i < 50 && !sons; i++) await espera(500);
+    wcShell.send = enviarOriginal;
+    conferir('avisos: mensagem nova do cliente toca o som de aviso', sons === 1, `sons=${sons}`);
+    const teste = await shellJs('window.shell.avisos.testar()');
+    conferir('avisos: botão Testar aviso mostra o aviso do sistema', teste.mostrou === true, JSON.stringify(teste));
     await capturar('5-atendimento-conversa');
     await ta.executeJavaScript("document.querySelector('.conversa-topo .btn-icone').click()");
     await espera(300);

@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('shell', {
   aoConta: (fn) => ipcRenderer.on('shell:conta', (_e, c) => fn(c)),
   aoAtualizacao: (fn) => ipcRenderer.on('shell:atualizacao', (_e, s) => fn(s)),
   instalarAtualizacao: () => ipcRenderer.invoke('shell:instalarAtualizacao'),
+  aoSom: (fn) => ipcRenderer.on('shell:som', () => fn()),
+  avisos: { ler: () => ipcRenderer.invoke('shell:avisos:ler'), salvar: (d) => ipcRenderer.invoke('shell:avisos:salvar', d), testar: () => ipcRenderer.invoke('shell:avisos:testar') },
   procurarAtualizacao: () => ipcRenderer.invoke('shell:procurarAtualizacao'),
   configDisparo: () => ipcRenderer.invoke('shell:configDisparo'),
   conta: {

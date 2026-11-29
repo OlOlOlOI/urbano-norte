@@ -22,7 +22,7 @@ Um app desktop só, com abas "Sorteio", "Disparo (beta)" e "Atendimento (beta)" 
 - Dados em `userData/sorteio` e `userData/disparo`. `app/migracao.js` copia uma vez os dados dos apps antigos.
   O cofre `contatos.dat` (safeStorage) não migra: a chave é presa ao app antigo.
 - Os apps próprios (`sorteio/desktop`, `disparo`) continuam existindo até todos migrarem.
-- Pendente: escolher uma só biblioteca de planilha (sorteio usa `xlsx`, disparo usa `exceljs`); ícone próprio do app (hoje usa o do sorteio).
+- Pendente: escolher uma só biblioteca de planilha (sorteio usa `xlsx`, disparo usa `exceljs`); ícone mais "app da Urbano" (desde a 1.3.7 usa o logo institucional, provisório). No Mac do Rayan o app fica em /Applications, montado localmente (`electron-builder --mac dir --arm64`, assinado ad-hoc FORA do Desktop — o iCloud recoloca atributos que o codesign recusa); não atualiza sozinho.
 
 ## Origem
 

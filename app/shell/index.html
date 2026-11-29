@@ -134,6 +134,14 @@
         <ul id="cfg-ligacao-passos" class="passos oculto" aria-live="polite"></ul>
       </section>
 
+      <section class="bloco" aria-labelledby="cfg-avisos-titulo">
+        <h2 id="cfg-avisos-titulo">Avisos de mensagem nova</h2>
+        <p class="apoio">Quando um cliente escreve, o app toca um som e, se a janela estiver atrás de outra ou minimizada, mostra o aviso do sistema e pisca na barra de tarefas. Vale só para este computador.</p>
+        <label class="marcar"><input type="checkbox" id="aviso-som"> Tocar som quando chegar mensagem</label>
+        <div class="acoes-bloco"><button type="button" id="aviso-testar" class="btn">Testar aviso</button></div>
+        <p id="aviso-resultado" class="ajuda" role="status"></p>
+      </section>
+
       <section id="cfg-respostas" class="bloco oculto" aria-labelledby="cfg-respostas-titulo">
         <h2 id="cfg-respostas-titulo">Respostas automáticas</h2>
         <p class="apoio">Mensagens que o Atendimento manda sozinho quando o cliente escreve. Use <code>{nome}</code> para o primeiro nome do cliente. Só o administrador muda.</p>

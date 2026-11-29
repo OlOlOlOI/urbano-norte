@@ -8,6 +8,8 @@ exports.default = async function adhocSign(context) {
   if (context.electronPlatformName !== 'darwin') return;
   const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`);
   console.log('[adhoc-sign] assinando', app);
+  // atributos extras do Finder (ex.: pasta no Desktop/iCloud) fazem o codesign recusar: "resource fork ... not allowed"
+  execFileSync('xattr', ['-cr', app], { stdio: 'inherit' });
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' });
   execFileSync('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app], { stdio: 'inherit' });
 };

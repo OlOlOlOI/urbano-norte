@@ -13,6 +13,8 @@ let janela = () => null;
 let conteudo = () => null;
 let aoNaoLidas = () => {};
 let visivel = () => false;
+let aoMensagemNova = () => {}; // app unificado: som e ícone piscando (main.js)
+const avisosAbertos = new Set(); // no Windows, aviso sem referência some antes do clique
 let pedirConta = null;      // (caminho, opções) => chamada autenticada pela conta logada (app unificado)
 let sessaoConta = () => null;
 
@@ -105,14 +107,28 @@ async function conferirNovidades() {
     const antes = ultimaVista.get(c.wa_id);
     ultimaVista.set(c.wa_id, c.ultima_msg_em);
     const novaDoCliente = c.nao_lidas > 0 && c.ultima_entrada_em === c.ultima_msg_em && antes !== undefined && c.ultima_msg_em > antes;
-    if (!primeiraVez && (novaDoCliente || (antes === undefined && c.nao_lidas > 0)) && !visivel() && Notification.isSupported()) {
-      const n = new Notification({ title: `Atendimento: ${c.apelido || (/[\p{L}\p{N}]/u.test(c.nome || '') && c.nome) || formatar(c.wa_id)}`, body: c.previa || 'Nova mensagem', silent: false });
-      n.on('click', () => { const w = janela(); if (w) { w.show(); w.focus(); } avisar('atendimento:abrir', c.wa_id); });
-      n.show();
+    if (!primeiraVez && (novaDoCliente || (antes === undefined && c.nao_lidas > 0))) {
+      const nome = c.apelido || (/[\p{L}\p{N}]/u.test(c.nome || '') && c.nome) || formatar(c.wa_id);
+      const naTela = visivel();
+      try { aoMensagemNova({ waId: c.wa_id, nome, previa: c.previa || '', naTela }); } catch { /* segue */ }
+      if (!naTela) mostrarAviso(`Atendimento: ${nome}`, c.previa || 'Nova mensagem', () => avisar('atendimento:abrir', c.wa_id));
     }
   }
   ultimoTotal = r.naoLidas || 0;
   avisar('atendimento:atualizou', { naoLidas: ultimoTotal });
+}
+
+/** Aviso do sistema (Windows/Mac). Clicar traz a janela para a frente. Devolve false se o sistema não tem avisos. */
+function mostrarAviso(titulo, corpo, aoClicar) {
+  if (!Notification.isSupported()) return false;
+  const n = new Notification({ title: titulo, body: corpo, silent: true }); // o som é o do app (main.js), não o do sistema
+  avisosAbertos.add(n);
+  const soltar = () => avisosAbertos.delete(n);
+  n.on('click', () => { soltar(); const w = janela(); if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } if (aoClicar) aoClicar(); });
+  n.on('close', soltar);
+  setTimeout(soltar, 10 * 60 * 1000);
+  n.show();
+  return true;
 }
 
 function avisar(canal, dados) { const wc = conteudo(); if (wc && !wc.isDestroyed()) wc.send(canal, dados); }
@@ -254,6 +270,7 @@ function registrar(op = {}) {
   if (op.conteudo) conteudo = op.conteudo;
   if (op.aoNaoLidas) aoNaoLidas = op.aoNaoLidas;
   if (op.visivel) visivel = op.visivel;
+  if (op.aoMensagemNova) aoMensagemNova = op.aoMensagemNova;
   if (op.pedir) { pedirConta = op.pedir; sessaoConta = op.sessao || (() => null); }
   registrarIpc();
   iniciarVigia();
@@ -262,4 +279,4 @@ function registrar(op = {}) {
 /** Recomeça a vigia (ex.: alguém entrou ou saiu da conta). */
 function reiniciar() { aoNaoLidas(0); iniciarVigia(); avisar('atendimento:conta', null); }
 
-module.exports = { registrar, reiniciar, validarUrl, formatar, tipoPelosBytes };
+module.exports = { registrar, reiniciar, validarUrl, formatar, tipoPelosBytes, mostrarAviso };

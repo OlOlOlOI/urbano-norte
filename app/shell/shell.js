@@ -220,6 +220,36 @@ $('#form-dlg-senha').addEventListener('submit', async (ev) => {
   } catch (e) { $('#dlg-senha-erro').textContent = e.message; }
 });
 
+// ---------- som e teste de aviso ----------
+let audio = null;
+function tocarSom() {
+  try {
+    audio = audio || new AudioContext();
+    if (audio.state === 'suspended') audio.resume();
+    const t0 = audio.currentTime;
+    // dois toques curtos e suaves (mi e lá), sem arquivo de som
+    [[659.25, 0], [880, 0.16]].forEach(([freq, atraso]) => {
+      const osc = audio.createOscillator(); const vol = audio.createGain();
+      osc.type = 'sine'; osc.frequency.value = freq;
+      vol.gain.setValueAtTime(0.0001, t0 + atraso);
+      vol.gain.exponentialRampToValueAtTime(0.25, t0 + atraso + 0.02);
+      vol.gain.exponentialRampToValueAtTime(0.0001, t0 + atraso + 0.35);
+      osc.connect(vol).connect(audio.destination);
+      osc.start(t0 + atraso); osc.stop(t0 + atraso + 0.4);
+    });
+  } catch { /* sem saída de som */ }
+}
+window.shell.aoSom(tocarSom);
+$('#aviso-som').addEventListener('change', (e) => window.shell.avisos.salvar({ som: e.currentTarget.checked }));
+$('#aviso-testar').addEventListener('click', async () => {
+  const r = await window.shell.avisos.testar();
+  const onde = r.sistema === 'darwin' ? 'Ajustes do Sistema → Notificações → Urbano Norte (ou "Electron", rodando pelo código)'
+    : 'Configurações do Windows → Sistema → Notificações → Urbano Norte (confira também se o "Não incomodar"/"Assistente de foco" está desligado)';
+  $('#aviso-resultado').textContent = r.mostrou
+    ? `Mandamos um aviso de teste. Se ele não apareceu no canto da tela, libere em ${onde}.`
+    : 'Este computador não aceita avisos do sistema.';
+});
+
 // ---------- configurações gerais ----------
 let ultimaAtualizacao = null;
 function textoAtualizacao(a) {
@@ -252,6 +282,8 @@ function prepararConfig() {
   if (admin) carregarRespostas();
   $('#cfg-ligacao-passos').classList.add('oculto');
   mostrarAtualizacaoConfig(ultimaAtualizacao);
+  window.shell.avisos.ler().then((a) => { $('#aviso-som').checked = a.som; });
+  $('#aviso-resultado').textContent = '';
   $('#config-titulo').focus();
 }
 // respostas automáticas (boas-vindas e ausência) — guardadas no servidor do Atendimento

@@ -11,6 +11,11 @@ app.whenReady().then(() => atualizacao.iniciarAtualizacao(() => { try { return j
 
 const path = require('path');
 const fs = require('fs');
+
+// Windows: sem um "AppUserModelID" igual ao do atalho do instalador, o Windows descarta os avisos do app.
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'br.com.urbanonorte.app' : process.execPath);
+// o som de aviso toca mesmo sem a pessoa ter clicado na janela antes
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const { migrar } = require('./migracao');
 const conta = require('./conta');
 
@@ -83,6 +88,7 @@ function criarJanela() {
     webPreferences: { preload: path.join(__dirname, 'shell', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   janela.removeMenu();
+  janela.on('focus', () => { try { janela.flashFrame(false); } catch { /* fechando */ } });
   janela.loadFile(path.join(__dirname, 'shell', 'index.html'));
   protegerNavegacao(janela.webContents);
   atalhos(janela.webContents);
@@ -123,6 +129,31 @@ ipcMain.handle('shell:configDisparo', () => {
   return true;
 });
 atualizacao.aoMudar((s) => { try { if (janelaViva()) janela.webContents.send('shell:atualizacao', s); } catch { /* janela ainda não existe */ } });
+
+// ---------- avisos de mensagem nova (som, ícone piscando) — preferência deste computador ----------
+const arqAvisos = () => path.join(app.getPath('userData'), 'avisos.json');
+function lerAvisos() { try { return { som: true, ...JSON.parse(fs.readFileSync(arqAvisos(), 'utf8')) }; } catch { return { som: true }; } }
+function chamarAtencao() {
+  if (!janelaViva() || janela.isFocused()) return;
+  if (process.platform === 'win32') janela.flashFrame(true); // pisca na barra de tarefas até abrir
+  else if (process.platform === 'darwin' && app.dock) app.dock.bounce('informational');
+}
+function mensagemNova(m) {
+  if (lerAvisos().som && janelaViva()) janela.webContents.send('shell:som');
+  if (!m || !m.naTela) chamarAtencao();
+}
+ipcMain.handle('shell:avisos:ler', () => lerAvisos());
+ipcMain.handle('shell:avisos:salvar', (_e, d) => {
+  const novo = { ...lerAvisos(), som: Boolean(d && d.som) };
+  fs.mkdirSync(path.dirname(arqAvisos()), { recursive: true });
+  fs.writeFileSync(arqAvisos(), JSON.stringify(novo));
+  return novo;
+});
+ipcMain.handle('shell:avisos:testar', () => {
+  if (lerAvisos().som && janelaViva()) janela.webContents.send('shell:som');
+  const mostrou = atendimento.mostrarAviso('Atendimento: teste de aviso', 'É assim que chega o aviso de mensagem nova.');
+  return { mostrou, sistema: process.platform };
+});
 
 // ---------- login e equipe (app/conta.js) ----------
 function abrirPainel(nome) {
@@ -211,6 +242,7 @@ app.whenReady().then(() => {
     janela: janelaViva,
     conteudo: () => (telas.atendimento && !telas.atendimento.webContents.isDestroyed() ? telas.atendimento.webContents : null),
     visivel: () => Boolean(janelaViva() && janela.isFocused() && abaAtual === 'atendimento'),
+    aoMensagemNova: mensagemNova,
     aoNaoLidas: (n) => {
       naoLidas = n;
       if (janelaViva()) janela.webContents.send('shell:contador', { atendimento: n });
