@@ -17,6 +17,7 @@ const copias = [
   ['disparo/src/core', 'disparo/core'],
   ['disparo/src/renderer', 'disparo/renderer'],
   ['atendimento/app/modulo.js', 'atendimento/modulo.js'],
+  ['atendimento/app/ogg.js', 'atendimento/ogg.js'],
   ['atendimento/app/preload.js', 'atendimento/preload.js'],
   ['atendimento/app/renderer', 'atendimento/renderer'],
 ];

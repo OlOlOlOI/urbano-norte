@@ -591,9 +591,15 @@ test('equipe manda foto e PDF pelo WhatsApp: sobe para a Meta, envia e aparece n
     assert.strictEqual(r2.mensagem.tipo, 'document');
     const ruim = await api(env, '/api/conversas/556492937604/enviar-arquivo', { method: 'POST', body: JSON.stringify({ nome: 'x.exe', tipo: 'application/x-msdownload', base64: pdf }) });
     assert.strictEqual(ruim.status, 400);
+    const ogg = Buffer.from('OggS teste').toString('base64');
+    const r3 = await (await api(env, '/api/conversas/556492937604/enviar-arquivo', { method: 'POST', body: JSON.stringify({ nome: 'audio.ogg', tipo: 'audio/ogg', base64: ogg, legenda: 'ignorada' }) })).json();
+    assert.strictEqual(r3.ok, true, JSON.stringify(r3));
+    assert.deepStrictEqual(JSON.parse(chamadas[5].op.body).audio, { id: 'MEDIA-77' }); // áudio vai sem legenda
+    assert.strictEqual(r3.mensagem.tipo, 'audio');
+    assert.strictEqual(r3.mensagem.texto, null);
   } finally { globalThis.fetch = original; }
   const conv = (await (await api(env, '/api/conversas')).json()).conversas[0];
-  assert.strictEqual(conv.previa, '📄 Documento');
+  assert.strictEqual(conv.previa, '🎤 Áudio');
 });
 
 test('arquivo do Instagram: pede com User-Agent (sem ele a Meta manda uma página) e recusa página no lugar do arquivo', async () => {

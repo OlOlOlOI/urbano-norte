@@ -21,6 +21,9 @@ process.on('exit', () => servidorAt.kill());
 process.env.URBANO_SERVIDOR = `http://127.0.0.1:${PORTA_AT}`; // login e Atendimento usam o servidor local
 const simular = (dados) => fetch(`http://127.0.0.1:${PORTA_AT}/dev/simular`, { method: 'POST', body: JSON.stringify(dados) }).then((r) => r.json());
 
+// microfone de mentira (tom de teste) e permissão automática, para testar a gravação de áudio
+app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
 const principal = require('../main.js');
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const relatorio = [];
@@ -155,6 +158,7 @@ app.whenReady().then(async () => {
     conferir('atendimento: foto e áudio do Instagram aparecem na conversa (sem abrir arquivo de texto)', igMidia.foto && igMidia.audio, JSON.stringify(igMidia));
     const anexoIg = await ta.executeJavaScript("document.getElementById('btn-anexo').disabled");
     conferir('atendimento: no Instagram o botão de anexo fica desligado', anexoIg === true);
+    conferir('atendimento: no Instagram o botão de áudio fica desligado', await ta.executeJavaScript("document.getElementById('btn-microfone').disabled") === true);
     await capturar('4b-atendimento-instagram');
     await ta.executeJavaScript("[...document.querySelectorAll('.filtros.canais button')].find(b => b.textContent === 'Todos').click()");
     await espera(1200);
@@ -205,6 +209,35 @@ app.whenReady().then(async () => {
     await espera(2000);
     const fotoEnviada = await ta.executeJavaScript("(() => { const b = [...document.querySelectorAll('.bolha.saida')].pop(); return b ? { img: !!b.querySelector('img'), texto: b.textContent } : null; })()");
     conferir('atendimento: manda foto com legenda e ela aparece na conversa', fotoEnviada && fotoEnviada.img && /Comprovante da corrida/.test(fotoEnviada.texto), JSON.stringify(fotoEnviada));
+    // gravar e mandar áudio de voz (microfone de mentira do Chromium)
+    await ta.executeJavaScript("document.getElementById('btn-microfone').click()");
+    await espera(2600);
+    const gravando = await ta.executeJavaScript("(() => { const g = document.getElementById('gravando'); return g ? { tempo: document.getElementById('grav-tempo').textContent, barraOculta: getComputedStyle(document.querySelector('.escrever:not(.gravando)')).display === 'none' } : null; })()");
+    conferir('atendimento: botão 🎤 grava com contador de tempo', gravando && /^0:0[1-3]$/.test(gravando.tempo) && gravando.barraOculta, JSON.stringify(gravando));
+    await capturar('5e-atendimento-gravando-audio');
+    // pausa: o tempo para e o trecho pausado não entra no áudio
+    await ta.executeJavaScript("document.getElementById('btn-pausar').click()");
+    const t1 = await ta.executeJavaScript("document.getElementById('grav-tempo').textContent");
+    await espera(2500);
+    const pausa = await ta.executeJavaScript("({ tempo: document.getElementById('grav-tempo').textContent, dica: document.getElementById('grav-dica').textContent, botao: document.getElementById('btn-pausar').textContent })");
+    conferir('atendimento: Pausar congela o tempo da gravação', pausa.tempo === t1 && pausa.dica === 'Pausado' && /Continuar/.test(pausa.botao), JSON.stringify({ t1, ...pausa }));
+    await ta.executeJavaScript("document.getElementById('btn-pausar').click()");
+    await espera(1000);
+    await ta.executeJavaScript("document.getElementById('btn-enviar-audio').click()");
+    let audioEnviado = null;
+    for (let i = 0; i < 20 && !(audioEnviado && audioEnviado.ogg); i++) {
+      await espera(400);
+      audioEnviado = await ta.executeJavaScript("(() => { const b = [...document.querySelectorAll('.bolha.saida')].pop(); const a = b && b.querySelector('audio'); return { ogg: !!(a && a.src.startsWith('data:audio/ogg')), barraVolta: !document.querySelector('.escrever').hidden && !document.getElementById('gravando') }; })()");
+    }
+    const duracaoOgg = await ta.executeJavaScript("new Promise((ok) => { const a = [...document.querySelectorAll('.bolha.saida audio')].pop(); if (!a) return ok(0); if (a.readyState >= 1) return ok(a.duration); a.onloadedmetadata = () => ok(a.duration); a.onerror = () => ok(-1); setTimeout(() => ok(-2), 3000); })");
+    conferir('atendimento: áudio gravado vai como OGG e aparece tocável na conversa', audioEnviado && audioEnviado.ogg && audioEnviado.barraVolta && duracaoOgg > 2.8 && duracaoOgg < 4.6, /* sem a pausa de 2,5 s */ JSON.stringify({ ...audioEnviado, duracaoOgg }));
+    await capturar('5f-atendimento-audio-enviado');
+    await ta.executeJavaScript("document.getElementById('btn-microfone').click()");
+    await espera(1200);
+    await ta.executeJavaScript("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    await espera(600);
+    const cancelou = await ta.executeJavaScript("!document.getElementById('gravando') && !document.querySelector('.escrever').hidden");
+    conferir('atendimento: Esc cancela a gravação sem enviar', cancelou);
     conferir('atendimento: resposta enviada aparece com o nome de quem respondeu', /Rayan/.test(ultima) && /guardou sua bolsa/.test(ultima), ultima.slice(0, 80));
     // conta os "toca o som" que o app manda para a barra (a vigia confere o servidor a cada 20 s)
     let sons = 0;

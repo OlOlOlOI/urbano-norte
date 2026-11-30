@@ -264,7 +264,7 @@ function bolha(m) {
     const naTela = imagem || audio || story; // Story: foto aparece aqui; vídeo abre no programa do computador
     const ja = S.midias.get(m.midia_id);
     if (ja && ja.startsWith('data:image')) filhos.push(h('div', { class: 'midia' }, h('img', { src: ja, alt: m.texto || 'Foto', onclick: () => verImagem(ja, m) })));
-    else if (ja && ja.startsWith('data:audio')) filhos.push(h('div', { class: 'midia' }, h('audio', { src: ja, controls: true, preload: 'metadata', 'aria-label': 'Áudio do cliente' })), botaoSalvar(m));
+    else if (ja && ja.startsWith('data:audio')) filhos.push(h('div', { class: 'midia' }, h('audio', { src: ja, controls: true, preload: 'metadata', 'aria-label': m.direcao === 'saida' ? 'Áudio enviado' : 'Áudio do cliente' })), botaoSalvar(m));
     else {
       const rotulo = story ? '📣 Story' : { image: '📷 Foto', sticker: 'Figurinha', audio: '🎤 Áudio', video: '🎬 Vídeo', document: `📄 ${m.midia_nome || 'Documento'}` }[m.tipo] || '📎 Arquivo';
       const textoBotao = imagem ? 'Ver foto' : audio ? '▶ Ouvir' : story ? 'Ver Story' : 'Abrir';
@@ -341,7 +341,12 @@ function desenharConversa() {
     const anexar = h('button', { type: 'button', class: 'btn btn-anexo', id: 'btn-anexo', disabled: ehIg(c),
       title: ehIg(c) ? 'Mandar foto pelo Instagram ainda não está disponível' : 'Mandar foto (JPG/PNG) ou PDF. Também dá para colar uma imagem na resposta.',
       'aria-label': 'Mandar foto ou PDF', onclick: async () => { const a = await chamar(window.api.escolherArquivo()); if (a) prepararArquivo(a); } }, '📎');
-    sec.append(h('div', { class: 'escrever' }, anexar, texto, h('button', { type: 'button', class: 'btn principal', id: 'btn-enviar', onclick: enviar }, 'Enviar')));
+    const microfone = h('button', { type: 'button', class: 'btn btn-anexo', id: 'btn-microfone', disabled: ehIg(c),
+      title: ehIg(c) ? 'Mandar áudio pelo Instagram ainda não está disponível' : 'Gravar um áudio de voz',
+      'aria-label': 'Gravar áudio', onclick: gravarAudio }, '🎤');
+    const barra = h('div', { class: 'escrever' }, anexar, texto, microfone, h('button', { type: 'button', class: 'btn principal', id: 'btn-enviar', onclick: enviar }, 'Enviar'));
+    sec.append(barra);
+    if (S.gravacao && S.gravacao.waId === c.wa_id) { barra.hidden = true; sec.append(barraGravando()); }
   } else {
     sec.append(h('div', { class: 'fechada-aviso' }, 'Já passaram 24 h desde a última mensagem do cliente. Pelas regras do WhatsApp e do Instagram, só dá para responder quando ele escrever de novo (ou com um modelo aprovado pela Meta, que chegará numa próxima versão).'));
   }
@@ -401,6 +406,7 @@ async function carregarMensagens(inicial) {
 }
 
 async function abrir(waId) {
+  if (S.gravacao && S.gravacao.waId !== waId) terminarGravacao(false); // trocou de conversa no meio da gravação
   S.atual = waId;
   S.conversa = null;
   S.mensagens = new Map();
@@ -439,6 +445,90 @@ function prepararArquivo(a) {
   d.showModal();
   legenda.focus();
 }
+
+/* ---------- áudio de voz (microfone) ---------- */
+const AUDIO_MAX_MS = 10 * 60 * 1000; // 10 min: passa disso, para e envia sozinho
+const tempo = (ms) => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+const gravado = (g) => (g.pausadoEm || Date.now()) - g.inicio - g.pausas; // tempo gravado, sem as pausas
+
+function barraGravando() {
+  const g = S.gravacao;
+  return h('div', { class: 'escrever gravando', id: 'gravando' },
+    h('button', { type: 'button', class: 'btn', onclick: () => terminarGravacao(false), title: 'Descartar o áudio (Esc)' }, 'Cancelar'),
+    h('span', { class: 'grav-ponto' + (g.pausadoEm ? ' pausado' : ''), 'aria-hidden': 'true' }),
+    h('span', { class: 'grav-tempo', id: 'grav-tempo', role: 'timer' }, tempo(gravado(g))),
+    h('span', { class: 'grav-dica', id: 'grav-dica' }, g.pausadoEm ? 'Pausado' : 'Gravando… fale normalmente'),
+    h('button', { type: 'button', class: 'btn', id: 'btn-pausar', onclick: pausarGravacao, title: 'Pausar e continuar depois' }, g.pausadoEm ? '● Continuar' : '❚❚ Pausar'),
+    h('button', { type: 'button', class: 'btn principal', id: 'btn-enviar-audio', onclick: () => terminarGravacao(true) }, 'Enviar áudio'));
+}
+
+async function gravarAudio() {
+  if (S.gravacao || !S.atual) return;
+  const waId = S.atual;
+  let fluxo;
+  try {
+    fluxo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    const nome = e && e.name;
+    aviso(nome === 'NotAllowedError' || nome === 'SecurityError'
+      ? 'O app não tem permissão para usar o microfone. Libere o "Urbano Norte" em Privacidade → Microfone, nas configurações do computador.'
+      : nome === 'NotFoundError' ? 'Nenhum microfone encontrado neste computador.' : 'Não deu para ligar o microfone.', true);
+    return;
+  }
+  if (S.atual !== waId) { fluxo.getTracks().forEach((t) => t.stop()); return; }
+  // passa por um mixer mono: o WhatsApp espera áudio de voz em 1 canal
+  const ctx = new AudioContext();
+  const destino = ctx.createMediaStreamDestination();
+  destino.channelCount = 1;
+  ctx.createMediaStreamSource(fluxo).connect(destino);
+  const gravador = new MediaRecorder(destino.stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 });
+  const g = { waId, gravador, partes: [], inicio: Date.now(), pausas: 0, pausadoEm: 0 };
+  gravador.ondataavailable = (e) => { if (e.data && e.data.size) g.partes.push(e.data); };
+  g.desligar = () => { clearInterval(g.relogio); fluxo.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => {}); };
+  gravador.start(1000);
+  S.gravacao = g;
+  g.relogio = setInterval(() => {
+    const el = $('#grav-tempo'); const ms = gravado(g);
+    if (el) el.textContent = tempo(ms);
+    if (ms >= AUDIO_MAX_MS) terminarGravacao(true);
+  }, 250);
+  const barra = $('.escrever'); if (barra) { barra.hidden = true; barra.after(barraGravando()); }
+  const b = $('#btn-enviar-audio'); if (b) b.focus();
+}
+
+/* Pausa e continua a mesma gravação (o áudio sai num arquivo só, sem o trecho pausado). */
+function pausarGravacao() {
+  const g = S.gravacao;
+  if (!g) return;
+  if (g.pausadoEm) { g.pausas += Date.now() - g.pausadoEm; g.pausadoEm = 0; g.gravador.resume(); }
+  else { g.pausadoEm = Date.now(); g.gravador.pause(); }
+  const velha = $('#gravando');
+  if (velha) { velha.replaceWith(barraGravando()); const b = $('#btn-pausar'); if (b) b.focus(); }
+}
+
+async function terminarGravacao(mandar) {
+  const g = S.gravacao;
+  if (!g) return;
+  S.gravacao = null;
+  if (g.gravador.state !== 'inactive') await new Promise((ok) => { g.gravador.onstop = ok; g.gravador.stop(); });
+  g.desligar();
+  const rec = $('#gravando'); if (rec) rec.remove();
+  const barra = $('.escrever'); if (barra) barra.hidden = false;
+  if (!mandar) { aviso('Áudio descartado.'); return; }
+  if (gravado(g) < 1000) { aviso('O áudio ficou curto demais.', true); return; }
+  const b = $('#btn-microfone');
+  if (b) { b.disabled = true; b.textContent = '⏳'; }
+  aviso('Enviando áudio…');
+  const bytes = new Uint8Array(await new Blob(g.partes, { type: 'audio/webm' }).arrayBuffer());
+  const r = await chamar(window.api.enviarAudio({ waId: g.waId, bytes }));
+  const b2 = $('#btn-microfone'); if (b2) { b2.disabled = false; b2.textContent = '🎤'; }
+  if (!r) return;
+  if (r.dataUrl && r.mensagem && r.mensagem.midia_id) S.midias.set(r.mensagem.midia_id, r.dataUrl);
+  if (g.waId === S.atual) { S.mensagens.set(r.mensagem.id, r.mensagem); desenharMensagens(true); }
+  aviso('Áudio enviado.');
+  carregarLista();
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.gravacao && !$('dialog[open]')) { e.preventDefault(); terminarGravacao(false); } });
 
 async function enviar() {
   const t = $('#texto'); const b = $('#btn-enviar');

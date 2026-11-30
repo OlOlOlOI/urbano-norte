@@ -147,3 +147,13 @@ dialog .erro-texto { color: #b42318; min-height: 1.2em; margin: 6px 0 0; }
 .filtros.canais .canal-whatsapp { color: #1da851; }
 .filtros.canais .canal-instagram { color: #d62976; }
 .filtros.canais button[aria-pressed="true"].canal-whatsapp, .filtros.canais button[aria-pressed="true"].canal-instagram { color: #fff; }
+
+/* gravando áudio */
+.escrever.gravando { align-items: center; }
+.grav-ponto { width: 12px; height: 12px; border-radius: 50%; background: #e0393e; animation: piscar 1.1s ease-in-out infinite; flex: none; }
+.grav-tempo { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 16px; min-width: 44px; }
+.grav-dica { flex: 1; color: var(--texto-2); font-size: 14px; }
+@keyframes piscar { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .grav-ponto { animation: none; } }
+.escrever[hidden] { display: none; }
+.grav-ponto.pausado { animation: none; background: var(--texto-2); }

@@ -7,6 +7,7 @@
 const { app, ipcMain, safeStorage, shell, Notification, dialog, powerMonitor } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { webmParaOgg } = require('./ogg');
 
 let pastaDados = () => path.join(app.getPath('userData'), 'atendimento');
 let janela = () => null;
@@ -251,6 +252,15 @@ function registrarIpc() {
     const max = tipo === 'application/pdf' ? 16 : 5;
     if (buf.length > max * 1024 * 1024) throw new Error(`O arquivo passa de ${max} MB.`);
     return chamarServidor(`/api/conversas/${enc(waId)}/enviar-arquivo`, { metodo: 'POST', corpo: { nome: String(nome || '').slice(0, 120), tipo, base64: buf.toString('base64'), legenda: String(legenda || '') } });
+  });
+
+  // Áudio gravado no app (microfone): o Chromium grava em WebM; o WhatsApp só mostra como áudio de voz em OGG/Opus.
+  h('atendimento:enviarAudio', async ({ waId, bytes }) => {
+    const { bytes: ogg, duracaoMs } = webmParaOgg(Uint8Array.from(bytes || []));
+    if (duracaoMs < 700) throw new Error('O áudio ficou curto demais.');
+    if (ogg.length > 16 * 1024 * 1024) throw new Error('O áudio passa de 16 MB (grave em partes menores).');
+    const r = await chamarServidor(`/api/conversas/${enc(waId)}/enviar-arquivo`, { metodo: 'POST', corpo: { nome: 'audio.ogg', tipo: 'audio/ogg', base64: ogg.toString('base64') } });
+    return { ...r, dataUrl: `data:audio/ogg;base64,${ogg.toString('base64')}` };
   });
 
   h('atendimento:diagnostico', () => chamarServidor('/api/diagnostico', { metodo: 'POST' }));

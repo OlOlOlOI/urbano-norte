@@ -405,17 +405,19 @@ async function enviarTexto(env, db, waId, texto, operador) {
   return json({ ok: true, mensagem: await db.prepare('SELECT * FROM mensagens WHERE id = ?').bind(id).first() });
 }
 
-// Foto e PDF que a equipe manda pelo Atendimento (só WhatsApp por enquanto).
+// Foto, PDF e áudio de voz que a equipe manda pelo Atendimento (só WhatsApp por enquanto).
+// Áudio: OGG com Opus (o app converte a gravação), o formato que o WhatsApp mostra como áudio de voz.
 export const ARQUIVOS_ACEITOS = {
   'image/jpeg': { tipo: 'image', max: 5 * 1024 * 1024 },
   'image/png': { tipo: 'image', max: 5 * 1024 * 1024 },
   'application/pdf': { tipo: 'document', max: 16 * 1024 * 1024 },
+  'audio/ogg': { tipo: 'audio', max: 16 * 1024 * 1024 },
 };
 
 async function enviarArquivo(env, db, waId, { nome, tipo, base64, legenda }, operador) {
   const regra = ARQUIVOS_ACEITOS[tipo];
-  if (!regra) return erro(400, 'Dá para mandar foto (JPG ou PNG) ou PDF.');
-  if (ehInstagram(waId)) return erro(400, 'Mandar foto pelo Instagram ainda não está disponível. Pelo WhatsApp funciona.');
+  if (!regra) return erro(400, 'Dá para mandar foto (JPG ou PNG), PDF ou áudio gravado no app.');
+  if (ehInstagram(waId)) return erro(400, `Mandar ${regra.tipo === 'audio' ? 'áudio' : 'foto'} pelo Instagram ainda não está disponível. Pelo WhatsApp funciona.`);
   let bytes;
   try { bytes = Uint8Array.from(atob(String(base64 || '')), (c) => c.charCodeAt(0)); } catch { return erro(400, 'Arquivo inválido.'); }
   if (!bytes.length) return erro(400, 'O arquivo está vazio.');
@@ -423,8 +425,8 @@ async function enviarArquivo(env, db, waId, { nome, tipo, base64, legenda }, ope
   const conversa = await db.prepare('SELECT ultima_entrada_em FROM conversas WHERE wa_id = ?').bind(waId).first();
   if (!conversa) return erro(404, 'Conversa não encontrada.');
   if (!conversa.ultima_entrada_em || agora() - conversa.ultima_entrada_em > JANELA_MS) return erro(409, ERROS_META[131047]);
-  const nomeArq = String(nome || (regra.tipo === 'image' ? 'foto.jpg' : 'documento.pdf')).replace(/[\r\n"]/g, '').slice(0, 120);
-  const texto = String(legenda || '').trim().slice(0, 1024) || null;
+  const nomeArq = String(nome || ({ image: 'foto.jpg', audio: 'audio.ogg' }[regra.tipo] || 'documento.pdf')).replace(/[\r\n"]/g, '').slice(0, 120);
+  const texto = regra.tipo === 'audio' ? null : String(legenda || '').trim().slice(0, 1024) || null; // áudio não tem legenda
 
   // 1) sobe o arquivo para a Meta (vale 30 dias)
   const form = new FormData();
@@ -440,6 +442,7 @@ async function enviarArquivo(env, db, waId, { nome, tipo, base64, legenda }, ope
   // 2) manda a mensagem com o arquivo
   const conteudo = regra.tipo === 'image'
     ? { type: 'image', image: { id: midiaId, ...(texto ? { caption: texto } : {}) } }
+    : regra.tipo === 'audio' ? { type: 'audio', audio: { id: midiaId } }
     : { type: 'document', document: { id: midiaId, filename: nomeArq, ...(texto ? { caption: texto } : {}) } };
   const r = await graph(env, `${env.PHONE_NUMBER_ID}/messages`, { method: 'POST', body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: waId, ...conteudo }) });
   if (!r.ok) return erro(502, r.erro);

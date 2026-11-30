@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('api', {
   diagnostico: chamar('atendimento:diagnostico'),
   escolherArquivo: chamar('atendimento:escolherArquivo'),
   enviarArquivo: chamar('atendimento:enviarArquivo'),
+  enviarAudio: chamar('atendimento:enviarAudio'),
   aoAtualizar: ouvir('atendimento:atualizou'),
   aoAbrir: ouvir('atendimento:abrir'),
   aoConta: ouvir('atendimento:conta'),
