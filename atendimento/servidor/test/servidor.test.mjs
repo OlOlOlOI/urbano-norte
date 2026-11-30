@@ -710,14 +710,18 @@ import * as telegram from '../src/telegram.js';
 function telegramFalso() {
   const original = globalThis.fetch;
   const chamadas = [];
+  let proximo = 100;
   globalThis.fetch = async (url, op = {}) => {
     const u = String(url);
     const corpo = op.body && typeof op.body === 'string' ? JSON.parse(op.body) : null;
-    chamadas.push({ url: u, corpo });
+    chamadas.push({ url: u, corpo, op });
     let res = { ok: true, result: true };
     if (u.endsWith('/getMe')) res = { ok: true, result: { username: 'UrbanoNorteAvisosBot' } };
-    if (u.endsWith('/sendMessage')) res = { ok: true, result: { message_id: 1 } };
-    if (u.includes('graph.facebook.com')) res = { messages: [{ id: 'wamid.X' }] };
+    if (u.endsWith('/sendMessage')) res = { ok: true, result: { message_id: ++proximo } };
+    if (u.endsWith('/getFile')) res = { ok: true, result: { file_path: `arquivos/${corpo.file_id}.oga` } };
+    if (u.includes('/file/bot')) return new Response(new TextEncoder().encode('OggS audio de teste'), { status: 200 });
+    if (u.includes('graph.facebook.com') && u.endsWith('/media')) res = { id: 'MEDIA-TG' };
+    else if (u.includes('graph.facebook.com')) res = { messages: [{ id: `wamid.X${++proximo}` }] };
     return new Response(JSON.stringify(res), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
   return { chamadas, msgs: () => chamadas.filter((c) => c.url.endsWith('/sendMessage')), restaurar: () => { globalThis.fetch = original; } };
@@ -756,7 +760,7 @@ test('Telegram: liga pelo código, avisa mensagem nova quando ninguém está no 
     const aviso = tg.msgs().slice(antes);
     assert.strictEqual(aviso.length, 1);
     assert.strictEqual(aviso[0].corpo.chat_id, '555');
-    assert.strictEqual(aviso[0].corpo.text, '💬 Clara Souza (WhatsApp)\nEsqueci minha bolsa no carro');
+    assert.strictEqual(aviso[0].corpo.text, '💬 Clara Souza (WhatsApp)\nEsqueci minha bolsa no carro\n\n↩️ Responda esta mensagem para falar com o cliente.');
     // mesma conversa logo em seguida: não repete
     antes = tg.msgs().length;
     await webhook(env, mensagemCliente('wamid.TG2', 'Alguém aí?', { de: '556400000010' }));
@@ -776,5 +780,72 @@ test('Telegram: liga pelo código, avisa mensagem nova quando ninguém está no 
     await doTelegram(env, { message: { chat: { id: 555, type: 'private' }, text: '/parar' } });
     eu = await (await api(env, '/api/telegram/eu')).json();
     assert.strictEqual(eu.ligado, false);
+  } finally { tg.restaurar(); }
+});
+
+test('Telegram: responder o aviso manda texto, áudio de voz e foto ao cliente; /ultimas mostra a conversa', async () => {
+  const env = { ...ambiente(), TELEGRAM_TOKEN: '123:ABC' };
+  const tg = telegramFalso();
+  const chat = { id: 555, type: 'private' };
+  const responder = (aviso, extra) => doTelegram(env, { message: { message_id: Math.floor(Math.random() * 1e6), chat, reply_to_message: { message_id: aviso }, ...extra } });
+  try {
+    const cod = await (await api(env, '/api/telegram/codigo', { method: 'POST' })).json();
+    await doTelegram(env, { message: { chat, text: `/start ${cod.link.split('=')[1]}` } });
+    await webhook(env, mensagemCliente('wamid.R1', 'Esqueci minha bolsa no carro', { de: '556400000020', nome: 'Clara Souza' }));
+    const aviso = tg.msgs().pop();
+    const avisoId = 100 + tg.chamadas.filter((c) => c.url.endsWith('/sendMessage')).length; // id que o Telegram falso deu
+    assert.match(aviso.corpo.text, /Clara Souza/);
+
+    // texto
+    let antes = tg.chamadas.length;
+    await responder(avisoId, { text: 'Oi Clara, achamos sua bolsa!' });
+    const meta = tg.chamadas.slice(antes).find((c) => c.url.includes('graph.facebook.com'));
+    assert.strictEqual(meta.corpo.to, '556400000020');
+    assert.strictEqual(meta.corpo.text.body, 'Oi Clara, achamos sua bolsa!');
+    assert.match(tg.msgs().pop().corpo.text, /✅ Enviado para Clara Souza/);
+    const msgs = (await (await api(env, '/api/conversas/556400000020/mensagens')).json()).mensagens;
+    const saida = msgs.find((m) => m.direcao === 'saida');
+    assert.strictEqual(saida.operador, 'Rayan');
+    assert.strictEqual(saida.texto, 'Oi Clara, achamos sua bolsa!');
+
+    // áudio de voz do Telegram (já é OGG/Opus) vai como áudio
+    antes = tg.chamadas.length;
+    await responder(avisoId, { voice: { file_id: 'voz1', file_size: 2000, mime_type: 'audio/ogg' } });
+    const envioAudio = tg.chamadas.slice(antes).filter((c) => c.url.includes('graph.facebook.com')).pop();
+    assert.deepStrictEqual(envioAudio.corpo.audio, { id: 'MEDIA-TG' });
+    assert.match(tg.msgs().pop().corpo.text, /✅ Enviado/);
+
+    // foto com legenda
+    antes = tg.chamadas.length;
+    await responder(avisoId, { photo: [{ file_id: 'p1', file_size: 1000 }, { file_id: 'p2', file_size: 9000 }], caption: 'É esta?' });
+    const envioFoto = tg.chamadas.slice(antes).filter((c) => c.url.includes('graph.facebook.com')).pop();
+    assert.deepStrictEqual(envioFoto.corpo.image, { id: 'MEDIA-TG', caption: 'É esta?' });
+    assert.ok(tg.chamadas.slice(antes).some((c) => c.url.endsWith('/getFile') && c.corpo.file_id === 'p2'), 'pega a foto maior');
+
+    // /ultimas
+    await responder(avisoId, { text: '/ultimas' });
+    const lista = tg.msgs().pop().corpo.text;
+    assert.match(lista, /Últimas mensagens com Clara Souza/);
+    assert.match(lista, /👤 Clara: Esqueci minha bolsa/);
+    assert.match(lista, /💚 Rayan: Oi Clara, achamos sua bolsa!/);
+
+    // depois de responder, a próxima mensagem do cliente avisa na hora (sem esperar 5 min)
+    antes = tg.msgs().length;
+    await webhook(env, mensagemCliente('wamid.R2', 'Que ótimo! Busco hoje', { de: '556400000020' }));
+    assert.strictEqual(tg.msgs().length, antes + 1);
+
+    // janela de 24 h fechada: explica e não envia
+    env.DB.db.prepare('UPDATE conversas SET ultima_entrada_em = ? WHERE wa_id = ?').run(Date.now() - 25 * 3600 * 1000, '556400000020');
+    await responder(avisoId, { text: 'Oi?' });
+    assert.match(tg.msgs().pop().corpo.text, /⚠️ Não foi enviado para .*24 h/);
+
+    // sem "Responder" (mensagem solta): explica como fazer
+    await doTelegram(env, { message: { message_id: 9, chat, text: 'oi' } });
+    assert.match(tg.msgs().pop().corpo.text, /escolha "Responder"/);
+
+    // outro Telegram (não ligado) não consegue responder aviso de ninguém
+    antes = tg.chamadas.length;
+    await doTelegram(env, { message: { message_id: 10, chat: { id: 999, type: 'private' }, reply_to_message: { message_id: avisoId }, text: 'invasão' } });
+    assert.ok(!tg.chamadas.slice(antes).some((c) => c.url.includes('graph.facebook.com')));
   } finally { tg.restaurar(); }
 });

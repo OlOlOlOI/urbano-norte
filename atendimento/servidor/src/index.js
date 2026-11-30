@@ -482,13 +482,18 @@ async function rotaWebhook(request, env, ctx) {
   return new Response('ok', { status: 200 });
 }
 
-// Mensagens que as pessoas mandam para o bot do Telegram (ligar e desligar os avisos).
+// Mensagens que as pessoas mandam para o bot do Telegram (ligar/desligar os avisos e responder clientes).
 async function rotaTelegram(request, env, ctx) {
   if (request.method !== 'POST' || !telegram.ligado(env)) return new Response('Não encontrado', { status: 404 });
   if (!igualSeguro(request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '', await telegram.segredoWebhook(env))) return new Response('Proibido', { status: 403 });
   let corpo;
   try { corpo = await request.json(); } catch { return new Response('ok'); }
-  const tarefa = telegram.receber(env.DB, env, corpo).catch((e) => console.error('[telegram] receber', e));
+  // responder pelo Telegram usa o mesmo envio do app (24 h, nome de quem respondeu, aparece no Atendimento)
+  const acoes = {
+    enviarTexto: async (waId, texto, operador) => (await enviarTexto(env, env.DB, waId, texto, operador)).json(),
+    enviarArquivo: async (waId, arquivo, operador) => (await enviarArquivo(env, env.DB, waId, arquivo, operador)).json(),
+  };
+  const tarefa = telegram.receber(env.DB, env, corpo, acoes).catch((e) => console.error('[telegram] receber', e));
   if (ctx && ctx.waitUntil) ctx.waitUntil(tarefa); else await tarefa;
   return new Response('ok');
 }

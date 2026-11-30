@@ -92,3 +92,11 @@ CREATE TABLE IF NOT EXISTS telegram_codigos (
   usuario_id INTEGER NOT NULL,
   expira_em INTEGER NOT NULL
 );
+-- Responder pelo Telegram: de qual conversa é cada aviso (migração 007).
+CREATE TABLE IF NOT EXISTS telegram_avisos (
+  chat_id TEXT NOT NULL,
+  msg_id INTEGER NOT NULL,
+  wa_id TEXT NOT NULL,
+  criado_em INTEGER NOT NULL,
+  PRIMARY KEY (chat_id, msg_id)
+);
