@@ -15,7 +15,7 @@ Workflows ficam em `.github/workflows/`, com o nome do sistema como prefixo; tag
 
 ## App unificado (`app/`)
 
-Um app desktop só, com abas "Sorteio", "Disparo (beta)" e "Atendimento (beta)" (detalhes em `app/LEIA-ME.md`). A versão web continua só com o sorteio.
+Um app desktop só, com abas "Sorteio", "Disparo" e "Atendimento" (detalhes em `app/LEIA-ME.md`). A versão web continua só com o sorteio.
 - Cada aba é uma WebContentsView com seu próprio preload/`window.api`; o processo principal de cada sistema está em
   `sorteio/desktop/modulo.js`, `disparo/src/modulo.js` e `atendimento/app/modulo.js` (função `registrar(opcoes)`), usados tanto pelo app próprio quanto pelo unificado.
 - `app/modulos/` é gerado por `app/scripts/montar-modulos.js` — nunca editar lá.

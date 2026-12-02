@@ -232,3 +232,119 @@ h1, h2, p { margin: 0; }
 .gravacao-barra { width: 120px; height: 6px; background: #4a494d; border-radius: 3px; overflow: hidden; }
 .gravacao-barra div { height: 100%; width: 0; background: var(--lima); }
 @keyframes piscar { 50% { opacity: .25; } }
+
+/* ---------- Visual "Fim de ano" (editorial): papel claro quadriculado, faixa grafite à esquerda, nome enorme com
+   grifo verde, dados em tabela e prêmios em blocos. Só cores da marca e a fonte Outfit. ---------- */
+.festa, .festa-lado { display: none; }
+[data-estilo="fimdeano"] .ticket, [data-estilo="fimdeano"] .nome-sorteio { display: none !important; }
+[data-estilo="fimdeano"] .palco-casca {
+  display: grid; grid-template-columns: clamp(200px, 25%, 340px) 1fr;
+  background-color: #f4f1ea;
+  background-image: linear-gradient(#e6e1d6 1px, transparent 1px), linear-gradient(90deg, #e6e1d6 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+[data-estilo="fimdeano"] .palco { grid-column: 2; min-width: 0; padding: 64px clamp(28px, 5%, 72px) 40px; }
+[data-estilo="fimdeano"] .cena { align-items: stretch; }
+.festa-lado { grid-column: 1; grid-row: 1; position: relative; z-index: 1; background: #2b2a2c; color: #f4f1ea; padding: 72px 34px 40px; flex-direction: column; justify-content: space-between; min-width: 0; }
+[data-estilo="fimdeano"] .festa-lado { display: flex; }
+.festa-lado img { width: 58px; height: auto; }
+.festa-lado img.logo-personalizada { height: 58px; object-fit: contain; }
+.festa-num { font-size: 13px; letter-spacing: .3em; font-weight: 700; color: #68c52f; text-transform: uppercase; margin: 0 0 14px; }
+.festa-titulo { margin: 0; font-size: clamp(40px, 5.2vw, 72px); font-weight: 800; line-height: .9; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.festa-titulo::after { content: "."; color: #68c52f; }
+.festa-nota { margin: 0; font-size: 15px; line-height: 1.5; color: #b8b4aa; }
+[data-estilo="fimdeano"] .festa { display: flex; flex-direction: column; width: 100%; max-width: 1100px; color: #2b2a2c; }
+.festa-etq { align-self: flex-start; font-size: 13px; letter-spacing: .26em; font-weight: 700; text-transform: uppercase; border: 1.5px solid #2b2a2c; padding: 7px 12px; }
+.festa-nome { margin: 26px 0 0; font-size: clamp(44px, 6.6vw, 104px); line-height: .94; font-weight: 800; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.festa-nome em { font-style: normal; background: linear-gradient(transparent 60%, #b9e79c 60%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.festa.vazio .festa-nome { color: #b9b4a8; }
+.festa.vazio .festa-nome em { color: #2b2a2c; }
+.festa-tabela { margin: 40px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 2px solid #2b2a2c; }
+.festa-tabela div { padding: 16px 16px 0 0; min-width: 0; }
+.festa-tabela dt { font-size: 12px; letter-spacing: .14em; color: #77736a; font-weight: 600; text-transform: uppercase; }
+.festa-tabela dd { margin: 8px 0 0; font-size: clamp(18px, 2vw, 28px); font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.festa.vazio .festa-tabela dd, .festa.girando .festa-tabela dd { color: #b9b4a8; }
+.festa-premios { margin-top: 40px; display: flex; gap: 16px; }
+.festa-premios > div { flex: 1; min-width: 0; padding: 18px 22px; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.festa-premios > div[hidden] { display: none; }
+.festa-p1 { background: #007a43; color: #fff; }
+.festa-p2 { background: #fff; color: #2b2a2c; border: 2px solid #2b2a2c; }
+.festa-premios b { display: block; margin-top: 4px; font-size: clamp(28px, 3.2vw, 44px); letter-spacing: -.02em; font-weight: 800; text-transform: none; }
+/* sorteando: o carro anda no lugar do nome */
+.festa-sorteando { display: none; }
+.festa.girando .festa-nome { display: none; }
+.festa.girando .festa-sorteando { display: block; margin-top: 26px; height: clamp(120px, 14vw, 200px); position: relative; }
+.festa-sorteando p { margin: 0; font-size: clamp(36px, 4.6vw, 64px); font-weight: 800; letter-spacing: -.03em; }
+.festa-sorteando i { font-style: normal; animation: ponto 1.2s infinite; opacity: .2; }
+.festa-sorteando i:nth-child(2) { animation-delay: .2s; }
+.festa-sorteando i:nth-child(3) { animation-delay: .4s; }
+.festa-rua { position: absolute; left: 0; right: 0; bottom: 6px; height: 70px; border-bottom: 2px solid #2b2a2c; background-image: repeating-linear-gradient(90deg, #2b2a2c 0 26px, transparent 26px 52px); background-size: 52px 2px; background-repeat: repeat-x; background-position: 0 calc(100% - 12px); animation: rua-festa .45s linear infinite; }
+.festa-carro { position: absolute; left: 50%; bottom: 18px; width: 150px; margin-left: -75px; animation: balanco .45s ease-in-out infinite alternate; }
+@keyframes rua-festa { to { background-position: -52px calc(100% - 12px); } }
+/* revelação */
+.festa.pronto .festa-nome { animation: festa-entra .5s cubic-bezier(.2, 1.2, .4, 1) both; }
+.festa.pronto .festa-nome em { animation: festa-grifo .6s ease-out .25s both; background-size: 100% 100%; background-repeat: no-repeat; }
+@keyframes festa-entra { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes festa-grifo { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+@media (prefers-reduced-motion: reduce) { .festa *, .festa.pronto * { animation: none !important; } }
+[data-estilo="fimdeano"] .acoes { margin-top: 36px; align-self: flex-start; }
+[data-estilo="fimdeano"] .btn-ouro { background: #2b2a2c; color: #fff; box-shadow: 0 5px 0 #007a43; border-radius: 0; }
+[data-estilo="fimdeano"] .btn-ouro:active:not(:disabled) { box-shadow: 0 1px 0 #007a43; }
+[data-estilo="fimdeano"] .btn-ouro:disabled { background: #d9d4c8; color: #8f8a80; box-shadow: 0 5px 0 #c6c0b2; }
+/* modo vertical (9:16): faixa grafite no topo, conteúdo embaixo, como na imagem do Story */
+[data-estilo="fimdeano"] .app.vertical .palco-casca { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+[data-estilo="fimdeano"] .app.vertical .festa-lado { grid-row: 1; padding: 13cqh 6cqw 4cqw; flex-direction: row; align-items: flex-end; gap: 4cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-lado img { width: 11cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-titulo { font-size: 10cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-num { font-size: 2.6cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-nota { display: none; }
+[data-estilo="fimdeano"] .app.vertical .palco { grid-column: 1; grid-row: 2; padding: 5cqw 6cqw 17cqh; }
+[data-estilo="fimdeano"] .app.vertical .festa-etq { font-size: 2.6cqw; padding: 1.2cqw 2.2cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-nome { font-size: 11cqw; margin-top: 4cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-tabela { margin-top: 5cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-tabela dt { font-size: 2.2cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-tabela dd { font-size: 3.6cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-premios { margin-top: 5cqw; gap: 3cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-premios > div { font-size: 2.2cqw; padding: 3cqw 3.6cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-premios b { font-size: 7.4cqw; }
+[data-estilo="fimdeano"] .app.vertical .acoes { margin-top: 5cqw; }
+.festa-tabela dd { line-height: 1.2; font-size: clamp(20px, 2.2vw, 30px); }
+.festa-titulo { font-size: clamp(36px, 4vw, 64px); }
+/* ---- alinhamento: faixa e conteúdo começam na mesma altura (grade única) ---- */
+[data-estilo="fimdeano"] .palco { padding-top: 72px; }
+[data-estilo="fimdeano"] .cena { justify-content: flex-start; padding-top: 0; }
+[data-estilo="fimdeano"] .festa-lado { padding: 72px 32px 40px; justify-content: flex-start; gap: 0; }
+.festa-lado img { width: 56px; height: 56px; object-fit: contain; }
+.festa-lado > div { margin-top: 40px; }
+.festa-nota { margin-top: auto !important; }
+.festa-etq { height: 34px; display: inline-flex; align-items: center; padding: 0 12px; }
+/* grifo atrás da metade de baixo das letras (não abaixo delas) */
+.festa-nome em { background: linear-gradient(transparent 56%, #b9e79c 56%, #b9e79c 88%, transparent 88%); }
+.festa.vazio .festa-nome { color: #2b2a2c; }
+/* tabela: rótulos sempre em uma linha */
+.festa-tabela dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* prêmios: rótulos em uma linha, valores na mesma altura */
+.festa-premios > div { display: flex; flex-direction: column; justify-content: space-between; min-height: 112px; }
+.festa-premios span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.festa-premios b { margin-top: 10px; line-height: 1; }
+/* sorteando: texto em cima, carro embaixo sobre a rua tracejada (sem linha dupla com a tabela) */
+.festa.girando .festa-sorteando { height: 196px; }
+.festa-rua { border-bottom: 0; bottom: 18px; height: 4px; background-position: 0 0; background-size: 52px 4px; animation-name: rua-festa2; }
+.festa-carro { bottom: 26px; width: 140px; margin-left: -70px; }
+@keyframes rua-festa2 { to { background-position: -52px 0; } }
+/* modo vertical: só a logo da faixa */
+[data-estilo="fimdeano"] .app.vertical .cabecalho-vertical { display: none; }
+[data-estilo="fimdeano"] .app.vertical .festa-lado > div { margin-top: 0; }
+[data-estilo="fimdeano"] .app.vertical .palco { padding-top: 6cqw; }
+[data-estilo="fimdeano"] .app.vertical .festa-tabela dt { font-size: 2cqw; letter-spacing: .08em; }
+[data-estilo="fimdeano"] .app.vertical .festa-premios > div { min-height: 0; }
+[data-estilo="fimdeano"] .app.vertical .festa.girando .festa-sorteando { height: 34cqw; }
+.festa.girando .festa-sorteando { height: 176px; }
+.festa-rua { bottom: 10px; }
+.festa-carro { bottom: 10px; }
+/* grifo como sublinhado grosso subindo para dentro das letras: não depende da altura que a fonte informa */
+.festa-nome em, .festa.pronto .festa-nome em {
+  background: none; animation: none;
+  text-decoration: underline; text-decoration-color: #b9e79c; text-decoration-thickness: .3em;
+  text-underline-offset: -.2em; text-decoration-skip-ink: none;
+}

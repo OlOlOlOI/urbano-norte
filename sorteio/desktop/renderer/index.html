@@ -102,9 +102,35 @@
 
       <section id="blocoTema">
         <h2>Personalização</h2>
+        <label>Visual do sorteio
+          <select id="temaEstilo">
+            <option value="padrao">Padrão Urbano Norte</option>
+            <option value="fimdeano">Fim de ano</option>
+          </select>
+        </label>
+        <div id="camposEspecial" hidden>
+          <label>Título <small>(na faixa escura)</small>
+            <input id="espTitulo" type="text" maxlength="30" placeholder="Fim de ano">
+          </label>
+          <label>Quantas pessoas serão sorteadas <small>(mostra "Nº 1 de 4")</small>
+            <input id="espTotal" type="number" min="0" max="99" placeholder="4">
+          </label>
+          <label>Prêmio da pessoa sorteada
+            <input id="espPremioPass" type="text" maxlength="14" placeholder="R$500">
+          </label>
+          <label>Prêmio do motorista <small>(vazio = não mostra)</small>
+            <input id="espPremioMot" type="text" maxlength="14" placeholder="R$250">
+          </label>
+          <label>Texto da faixa escura
+            <input id="espNota" type="text" maxlength="80">
+          </label>
+          <button id="btnEspecialPadrao" class="btn btn-escuro btn-pequeno">Restaurar textos</button>
+          <p class="dica">Para voltar ao visual de sempre, escolha "Padrão Urbano Norte": ele continua salvo.</p>
+        </div>
         <label>Título do bilhete
           <input id="temaRotulo" type="text" maxlength="40" placeholder="Pessoa sorteada">
         </label>
+        <div id="camposPadrao">
         <label>Nome do sorteio <small>(aparece acima do bilhete)</small>
           <input id="temaNome" type="text" maxlength="60" placeholder="Ex.: Sorteio de aniversário">
         </label>
@@ -125,6 +151,7 @@
             <option value="nenhum">Sem animação</option>
           </select>
         </label>
+        </div>
         <label class="check"><input id="temaCelebrar" type="checkbox" checked> Chuva de confete ao sortear</label>
         <label class="check"><input id="temaAbertura" type="checkbox" checked> Mostrar a animação da logo ao abrir</label>
       </section>
@@ -132,6 +159,11 @@
 
     <div class="palco-casca">
       <canvas id="fundoAnimado" class="fundo-animado" aria-hidden="true"></canvas>
+      <aside class="festa-lado" aria-hidden="true">
+        <img id="festaLogo" src="assets/emblema.png" alt="">
+        <div><p class="festa-num" id="festaNum"></p><p class="festa-titulo" id="festaTitulo"></p></div>
+        <p class="festa-nota" id="festaNota"></p>
+      </aside>
       <main class="palco">
         <button id="btnMostrar" class="btn btn-claro btn-mostrar">&#9776; Configurações</button>
         <button id="btnContato" class="btn btn-claro btn-contato" disabled title="Faça um sorteio ou escolha um do histórico">
@@ -142,6 +174,23 @@
         <div class="cena">
           <div class="cabecalho-vertical" aria-hidden="true"><img id="logoVertical" src="assets/emblema.png" alt=""></div>
           <p id="nomeSorteio" class="nome-sorteio" hidden></p>
+          <section id="festa" class="festa vazio" aria-live="polite">
+            <span class="festa-etq" id="festaRotulo">Pessoa sorteada</span>
+            <h2 class="festa-nome" id="festaNome"></h2>
+            <div class="festa-sorteando" aria-hidden="true">
+              <p>Sorteando<i>.</i><i>.</i><i>.</i></p>
+              <div class="festa-rua"><svg class="festa-carro" viewBox="0 0 160 66"><path fill="#007a43" d="M8 46 V37 Q8 32 14 30 L36 26 L52 11 Q55 8 60 8 H100 Q106 8 110 12 L126 27 L146 31 Q152 32 152 39 V46 Q152 50 148 50 H12 Q8 50 8 46 Z"/><path d="M54 26 L63 14 H97 L111 26 Z" fill="#2b2a2c"/><circle cx="38" cy="50" r="11" fill="#2b2a2c"/><circle cx="122" cy="50" r="11" fill="#2b2a2c"/><circle cx="38" cy="50" r="4" fill="#f4f1ea"/><circle cx="122" cy="50" r="4" fill="#f4f1ea"/></svg></div>
+            </div>
+            <dl class="festa-tabela">
+              <div><dt>Dia da corrida</dt><dd id="festaDia">—</dd></div>
+              <div><dt>Motorista</dt><dd id="festaMot">—</dd></div>
+              <div><dt>Ordem de serviço</dt><dd id="festaOS">—</dd></div>
+            </dl>
+            <div class="festa-premios">
+              <div class="festa-p1" id="festaBoxPass"><span>Pessoa sorteada ganha</span><b id="festaPremioPass"></b></div>
+              <div class="festa-p2" id="festaBoxMot"><span>Motorista ganha junto</span><b id="festaPremioMot"></b></div>
+            </div>
+          </section>
           <article id="ticket" class="ticket vazio" aria-live="polite">
             <div class="ticket-topo">
               <img id="logoBilhete" class="logo-bilhete" src="assets/emblema.png" alt="">

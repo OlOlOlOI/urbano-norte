@@ -210,6 +210,14 @@ async function perfilInstagram(env, igsid) {
   } catch { return {}; }
 }
 
+const JANELA_ECO_MS = 2 * 60 * 1000;
+async function mandadaPeloAtendimento(db, contato, msg) {
+  if (msg.texto == null) return false;
+  return !!(await db.prepare(`SELECT id FROM mensagens WHERE wa_id = ? AND direcao = 'saida' AND texto = ?
+                              AND COALESCE(operador, '') <> 'pelo app do Instagram' AND criada_em >= ? LIMIT 1`)
+    .bind(contato, msg.texto, agora() - JANELA_ECO_MS).first());
+}
+
 async function processarInstagram(db, corpo, env) {
   let novas = 0;
   for (const entrada of corpo.entry || []) {
@@ -228,7 +236,10 @@ async function processarInstagram(db, corpo, env) {
       if (ev.reaction) {
         if (ev.reaction.action === 'react' && !eco) {
           const msg = { id: `${ev.reaction.mid}_reacao_${ev.timestamp}`, waId: contato, tipo: 'reaction', texto: `Reagiu com ${ev.reaction.emoji || '❤️'}`, midia: null, quando: Number(ev.timestamp) || agora() };
-          if (await salvarEntrada(db, msg, null, { canal: 'instagram' })) novas++;
+          // a conversa pode começar por uma reação (a uma mensagem mandada pelo app do Instagram): busca o nome também
+          const temNome = await db.prepare('SELECT nome FROM conversas WHERE wa_id = ?').bind(contato).first();
+          const perfil = temNome && temNome.nome ? {} : await perfilInstagram(env, cliente);
+          if (await salvarEntrada(db, msg, perfil.nome, { canal: 'instagram', usuario: perfil.usuario })) novas++;
         }
         continue;
       }
@@ -240,6 +251,9 @@ async function processarInstagram(db, corpo, env) {
         // mensagem mandada pelo app do Instagram no celular (as do Atendimento já estão gravadas)
         const ja = await db.prepare('SELECT id FROM mensagens WHERE id = ?').bind(msg.id).first();
         if (ja) continue;
+        // O eco do que o próprio Atendimento mandou chega com outro código (a Meta usa um formato no envio e outro no
+        // eco): mesma conversa, mesmo texto, há menos de 2 minutos = a mesma mensagem, não grava de novo.
+        if (await mandadaPeloAtendimento(db, contato, msg)) continue;
         const t = agora();
         await db.batch([
           db.prepare(`INSERT INTO mensagens (id, wa_id, direcao, tipo, texto, midia_id, midia_mime, midia_url, status, operador, criada_em, atualizada_em)
@@ -397,6 +411,11 @@ async function enviarTexto(env, db, waId, texto, operador) {
   }
   if (!id) return erro(502, 'A Meta não devolveu o código da mensagem.');
   const t = agora();
+  if (ehInstagram(waId)) {
+    // às vezes o eco do Instagram chega antes desta resposta e já foi gravado como "pelo app do Instagram": troca por esta
+    await db.prepare(`DELETE FROM mensagens WHERE wa_id = ? AND direcao = 'saida' AND operador = 'pelo app do Instagram'
+                      AND texto = ? AND criada_em >= ?`).bind(waId, texto, t - JANELA_ECO_MS).run();
+  }
   await db.batch([
     db.prepare(`INSERT OR IGNORE INTO mensagens (id, wa_id, direcao, tipo, texto, status, operador, criada_em, atualizada_em)
                 VALUES (?, ?, 'saida', 'text', ?, 'enviada', ?, ?, ?)`).bind(id, waId, texto, operador || null, t, t),

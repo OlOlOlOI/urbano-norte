@@ -210,6 +210,7 @@ function preencherTicket(c, classe) {
   if (classe === 'pronto') estado.exibido = c; else if (classe === 'vazio') estado.exibido = null;
   if (typeof atualizarBotaoImagem === 'function') atualizarBotaoImagem();
   if (classe !== 'girando') { ajustarNome(); ajustarUmaLinha($('tMot')); }
+  if (window.atualizarFesta) window.atualizarFesta(c, classe); // visual "Fim de ano", quando ligado
 }
 
 // O motorista fica sempre em uma linha (a letra diminui se for preciso), para a altura do bilhete não mudar.
@@ -260,7 +261,7 @@ async function finalizar(c) {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
     n: estado.historico.reduce((mx, h) => Math.max(mx, h.n), 0) + 1,
     quando: new Date().toISOString(),
-    nomeSorteio: $('temaNome').value.trim(),
+    nomeSorteio: window.nomeDoSorteioAtual ? window.nomeDoSorteioAtual() : $('temaNome').value.trim(),
     arquivo: estado.abas ? estado.abas.arquivo : '',
     os: c.os, dia: c.dia, passageira: c.passageira, motorista: c.motorista,
   };
@@ -280,6 +281,7 @@ function atualizarResultados() {
   $('btnExportar').disabled = n === 0;
   $('btnLimpar').disabled = n === 0;
   if (typeof renderHistorico === 'function') renderHistorico();
+  if (window.recontarFesta) window.recontarFesta(); // "Nº 2 de 4" acompanha o histórico
 }
 
 async function abrir() {

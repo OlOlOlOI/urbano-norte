@@ -195,6 +195,14 @@ function registrar(op = {}) {
       celebrar: t?.celebrar !== false,
       logoPoster: typeof t?.logoPoster === 'string' && /^data:image\/png;base64,/.test(t.logoPoster) && t.logoPoster.length < 3_000_000 ? t.logoPoster : null,
       logo: typeof t?.logo === 'string' && /^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,/.test(t.logo) && t.logo.length < 6_000_000 ? t.logo : null,
+      estilo: t?.estilo === 'fimdeano' ? 'fimdeano' : 'padrao',
+      especial: {
+        titulo: String(t?.especial?.titulo ?? '').slice(0, 30),
+        total: Math.max(0, Math.min(99, parseInt(t?.especial?.total, 10) || 0)),
+        premioPass: String(t?.especial?.premioPass ?? '').slice(0, 14),
+        premioMot: String(t?.especial?.premioMot ?? '').slice(0, 14),
+        nota: String(t?.especial?.nota ?? '').slice(0, 80),
+      },
     };
     fs.mkdirSync(path.dirname(arquivoTema()), { recursive: true });
     fs.writeFileSync(arquivoTema(), JSON.stringify(limpo));

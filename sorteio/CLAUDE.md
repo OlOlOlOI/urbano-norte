@@ -34,6 +34,16 @@ Esta pasta fica dentro do monorepo `urbano-norte`; os caminhos abaixo são relat
 - Cores: grafite #414042, verde-escuro #007a43, verde #00a651, lima #68c52f, carvão #2b2a2c, fundo claro #f1f4f1. Fonte: Outfit.
 - Teste local da web: `python3 -m http.server 8765 -d sorteio/web` (a partir da raiz do monorepo).
 
+## Visual "Fim de ano" (só no desktop/app unificado; a web não tem)
+
+Em Personalização → "Visual do sorteio". O visual padrão fica salvo e volta ao trocar de novo. Estilo editorial
+escolhido pelo Rayan (2026-12; a arte da campanha de social media foi descartada a pedido dele): papel claro
+quadriculado, faixa grafite com logo, "Nº 1 de 4" e o título, nome enorme com grifo verde no fim, tabela (dia,
+motorista, O.S.) e prêmios em blocos. Só cores da marca e a fonte do app. Textos editáveis: título, quantas pessoas serão
+sorteadas, prêmio da pessoa sorteada, prêmio do motorista e texto da faixa. O "Nº" conta os itens do histórico com o
+mesmo nome de sorteio. Tela em `tema.js`/`style.css` (`.festa*`); imagem e vídeo 1080x1920 em `vertical.js`
+(`layoutFesta`, `desenharFaixaFesta`, `desenharConteudoFesta`) e `video.js` (`desenharQuadroFesta`).
+
 ## Ainda não verificado em iPhone de verdade
 
 Faixa branca no app da Tela de Início, teclado com janelas, logo animada no vídeo gravado, fluxo de salvar vídeo.

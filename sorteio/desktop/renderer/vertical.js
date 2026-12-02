@@ -64,9 +64,130 @@ function desenharFundoStory(g, W, H) {
   g.fillStyle = brilho; g.fillRect(0, 0, W, H);
 }
 
+// ---------- Visual "Fim de ano" em 1080x1920 (imagem e vídeo) ----------
+// Faixa grafite no topo (logo, "Nº 1 de 4", título), papel claro quadriculado embaixo com a etiqueta, o nome enorme com
+// grifo verde no fim, a tabela (dia, motorista, O.S.) e os prêmios em blocos. Conteúdo entre x 90 e 990, acima de y 1550.
+const festaAtiva = () => !!(window.temaFesta && window.temaFesta());
+const PAPEL = '#f4f1ea', GRAFITE = '#2b2a2c', GRIFO = '#b9e79c';
+
+function desenharPapel(g, W, H) {
+  g.fillStyle = PAPEL; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#e6e1d6';
+  for (let x = 0; x < W; x += 40) g.fillRect(x, 0, 2, H);
+  for (let y = 0; y < H; y += 40) g.fillRect(0, y, W, 2);
+}
+
+function espacado(g, texto, x, y, px, peso, cor, fam, esp) {
+  g.font = `${peso} ${px}px ${fam}`; g.fillStyle = cor;
+  g.letterSpacing = esp + 'px'; g.fillText(texto, x, y); const w = g.measureText(texto).width; g.letterSpacing = '0px';
+  return w;
+}
+
+/** Medidas da peça (iguais na imagem e no vídeo). d: corrida sorteada; tx: textos do tema. */
+function layoutFesta(g, d, tx, fam) {
+  const [ini, fim] = window.partesDoNomeFesta(d.passageira || '—');
+  const palavras = (ini ? ini.split(' ') : []).map((p) => ({ p, grifo: false })).concat(fim ? fim.split(' ').map((p) => ({ p, grifo: true })) : []);
+  const temPremio = !!(tx.premioPass || tx.premioMot);
+  let L = null;
+  for (let px = 140; px >= 64; px -= 4) {
+    g.font = `800 ${px}px ${fam}`;
+    const esp = g.measureText(' ').width, linhas = [];
+    let atual = [], larg = 0;
+    for (const w of palavras) {
+      const lw = g.measureText(w.p).width;
+      if (atual.length && larg + esp + lw > 900) { linhas.push(atual); atual = []; larg = 0; }
+      atual.push({ ...w, x: atual.length ? larg + esp : 0, w: lw }); larg = (atual.length > 1 ? larg + esp : 0) + lw;
+    }
+    if (atual.length) linhas.push(atual);
+    if (linhas.length > 3 || linhas.some((l) => l.some((w) => w.w > 900))) continue;
+    const yEtq = 690, yNome0 = yEtq + 58 + 40 + px * 0.78;
+    const yNomeFim = yNome0 + (linhas.length - 1) * px * 0.96 + px * 0.2;
+    const yRegua = yNomeFim + 44, yTab = yRegua + 50, yPremios = yTab + 110;
+    const fimTudo = temPremio ? yPremios + 190 : yTab + 70;
+    L = { px, linhas, yEtq, yNome0, yNomeFim, yRegua, yTab, yPremios, fam, tx };
+    if (fimTudo <= 1550) break;
+  }
+  return L;
+}
+
+function desenharFaixaFesta(g, tx, num, logo) {
+  g.fillStyle = GRAFITE; g.fillRect(0, 0, 1080, 620);
+  if (logo) { const h = 120, w = h * ((logo.naturalWidth || logo.width) / (logo.naturalHeight || logo.height)); g.drawImage(logo, 90, 250, w, h); }
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  espacado(g, (tx.total ? `Nº ${num} DE ${tx.total}` : `Nº ${num}`).toUpperCase(), 90, 470, 30, 700, '#68c52f', FAM_PECA(), 9);
+  let px = 120; g.font = `800 ${px}px ${FAM_PECA()}`;
+  while (g.measureText(tx.titulo + '.').width > 900 && px > 50) { px -= 4; g.font = `800 ${px}px ${FAM_PECA()}`; }
+  g.letterSpacing = `${-px * 0.035}px`;
+  g.fillStyle = PAPEL; g.fillText(tx.titulo, 90, 580);
+  const w = g.measureText(tx.titulo).width; g.fillStyle = '#68c52f'; g.fillText('.', 90 + w, 580);
+  g.letterSpacing = '0px';
+}
+const FAM_PECA = () => getComputedStyle(document.body).fontFamily;
+
+/** o: { revelado, grifo (0–1, quanto do grifo já apareceu), sorteando(L) } */
+function desenharConteudoFesta(g, L, d, o) {
+  const fam = L.fam, tx = L.tx;
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  // etiqueta
+  g.font = `700 26px ${fam}`; g.letterSpacing = '7px';
+  const we = g.measureText(tx.rotulo.toUpperCase()).width; g.letterSpacing = '0px';
+  g.strokeStyle = GRAFITE; g.lineWidth = 3; g.strokeRect(90, L.yEtq, we + 40, 58);
+  espacado(g, tx.rotulo.toUpperCase(), 110, L.yEtq + 39, 26, 700, GRAFITE, fam, 7);
+  // nome (ou o "sorteando")
+  if (o.revelado) {
+    g.font = `800 ${L.px}px ${fam}`;
+    L.linhas.forEach((linha, i) => {
+      const y = L.yNome0 + i * L.px * 0.96;
+      const gw = linha.filter((w) => w.grifo);
+      if (gw.length && o.grifo > 0) {
+        const x0 = 90 + gw[0].x, x1 = 90 + gw[gw.length - 1].x + gw[gw.length - 1].w;
+        g.fillStyle = GRIFO; g.fillRect(x0, y - L.px * 0.3, (x1 - x0) * Math.min(1, o.grifo), L.px * 0.4);
+      }
+      g.fillStyle = GRAFITE; linha.forEach((w) => g.fillText(w.p, 90 + w.x, y));
+    });
+  } else if (o.sorteando) o.sorteando(L);
+  // régua e tabela
+  g.fillStyle = GRAFITE; g.fillRect(90, L.yRegua, 900, 4);
+  [['DIA DA CORRIDA', d.dia], ['MOTORISTA', d.motorista], ['ORDEM DE SERVIÇO', d.os]].forEach(([rot, val], i) => {
+    const x = 90 + i * 300;
+    espacado(g, rot, x, L.yTab, 21, 600, '#77736a', fam, 3);
+    const v = o.revelado ? String(val || '—') : '—';
+    let f = 40; g.font = `700 ${f}px ${fam}`;
+    while (g.measureText(v).width > 280 && f > 22) { f -= 2; g.font = `700 ${f}px ${fam}`; }
+    g.fillStyle = o.revelado ? GRAFITE : '#b9b4a8'; g.fillText(v, x, L.yTab + 56);
+  });
+  // prêmios
+  const blocos = [tx.premioPass && ['PESSOA SORTEADA GANHA', tx.premioPass, true], tx.premioMot && ['MOTORISTA GANHA JUNTO', tx.premioMot, false]].filter(Boolean);
+  const bw = blocos.length === 2 ? 442 : 900;
+  blocos.forEach(([rot, val, verde], i) => {
+    const x = 90 + i * (bw + 16), y = L.yPremios, h = 190;
+    if (verde) { g.fillStyle = '#007a43'; g.fillRect(x, y, bw, h); }
+    else { g.fillStyle = '#ffffff'; g.fillRect(x, y, bw, h); g.strokeStyle = GRAFITE; g.lineWidth = 4; g.strokeRect(x + 2, y + 2, bw - 4, h - 4); }
+    const cor = verde ? '#ffffff' : GRAFITE;
+    let f = 21; g.font = `600 ${f}px ${fam}`; g.letterSpacing = '2px';
+    while (g.measureText(rot).width > bw - 64 && f > 14) { f -= 1; g.font = `600 ${f}px ${fam}`; }
+    g.fillStyle = cor; g.fillText(rot, x + 32, y + 58); g.letterSpacing = '0px';
+    g.font = `800 84px ${fam}`; g.letterSpacing = '-2px'; g.fillText(val, x + 32, y + 152); g.letterSpacing = '0px';
+  });
+}
+
+async function gerarStoryFesta(d) {
+  await document.fonts.ready;
+  const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
+  const g = cv.getContext('2d');
+  const tx = window.textosFesta();
+  desenharPapel(g, 1080, 1920);
+  const logo = await carregarImagem(window.logoEstatica ? window.logoEstatica() : $('logoMarca').src);
+  desenharFaixaFesta(g, tx, window.numeroFesta(d, true), logo);
+  const L = layoutFesta(g, d, tx, FAM_PECA());
+  desenharConteudoFesta(g, L, d, { revelado: true, grifo: 1 });
+  return cv.toDataURL('image/png');
+}
+
 async function gerarImagemStory() {
   const d = estado.exibido;
   if (!d) return null;
+  if (festaAtiva()) return gerarStoryFesta(d);
   await document.fonts.ready;
   const W = 1080, H = 1920;
   const cv = document.createElement('canvas');

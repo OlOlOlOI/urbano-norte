@@ -252,6 +252,18 @@ test('Instagram: DM vira conversa com canal, nome e @ (buscados no perfil)', asy
   assert.strictEqual((await (await api(env, '/api/conversas?busca=@bia')).json()).conversas.length, 1);
 });
 
+test('Instagram: conversa que começa por uma reação também ganha nome e @', async () => {
+  const env = { ...ambiente(), IG_TOKEN: 'IGTOKEN' };
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url) => String(url).includes('fields=name,username')
+    ? Response.json({ name: 'Caio Lima', username: 'caio.lima' }) : original(url);
+  try {
+    await webhook(env, dmInstagram([{ sender: { id: '901' }, recipient: { id: IG_EMPRESA }, timestamp: Date.now(), reaction: { mid: 'ig.mid.antiga', action: 'react', emoji: '🙏' } }]));
+  } finally { globalThis.fetch = original; }
+  const c = (await (await api(env, '/api/conversas')).json()).conversas[0];
+  assert.deepStrictEqual([c.wa_id, c.nome, c.usuario, c.previa], ['ig_901', 'Caio Lima', 'caio.lima', 'Reagiu com 🙏']);
+});
+
 test('Instagram: responder sai pela API do Instagram e "lida" vira visto no direct', async () => {
   const env = { ...ambiente(), IG_TOKEN: 'IGTOKEN' };
   await webhook(env, dmInstagram([dm('900', 'ig.mid.1', { text: 'Oi' })]));
@@ -277,6 +289,26 @@ test('Instagram: responder sai pela API do Instagram e "lida" vira visto no dire
   const msgs = (await (await api(env, '/api/conversas/ig_900/mensagens')).json()).mensagens;
   assert.strictEqual(msgs.filter((m) => m.direcao === 'saida').length, 1);
   assert.strictEqual(msgs.find((m) => m.id === 'ig.mid.SAIDA').status, 'lida');
+});
+
+test('Instagram: o eco da resposta do Atendimento (com outro código) não duplica, chegue antes ou depois', async () => {
+  const env = { ...ambiente(), IG_TOKEN: 'IGTOKEN' };
+  await webhook(env, dmInstagram([dm('900', 'ig.mid.1', { text: 'Oi' })]));
+  const original = globalThis.fetch;
+  const eco = (mid, text) => dmInstagram([{ sender: { id: IG_EMPRESA }, recipient: { id: '900' }, timestamp: Date.now(), message: { mid, text, is_echo: true } }]);
+  try {
+    // 1) eco chega DEPOIS da resposta do envio
+    globalThis.fetch = async () => Response.json({ recipient_id: '900', message_id: 'aWdf.ENVIO1' });
+    await api(env, '/api/conversas/ig_900/enviar', { method: 'POST', body: JSON.stringify({ texto: 'Primeira', operador: 'Rayan' }) });
+    await webhook(env, eco('bmV3.ECO1', 'Primeira'));
+    // 2) eco chega ANTES (durante o envio)
+    globalThis.fetch = async () => { await webhook(env, eco('bmV3.ECO2', 'Segunda')); return Response.json({ recipient_id: '900', message_id: 'aWdf.ENVIO2' }); };
+    await api(env, '/api/conversas/ig_900/enviar', { method: 'POST', body: JSON.stringify({ texto: 'Segunda', operador: 'Rayan' }) });
+  } finally { globalThis.fetch = original; }
+  // 3) resposta de verdade pelo celular continua aparecendo
+  await webhook(env, eco('bmV3.CEL', 'Mandei pelo celular'));
+  const saidas = (await (await api(env, '/api/conversas/ig_900/mensagens')).json()).mensagens.filter((m) => m.direcao === 'saida');
+  assert.deepStrictEqual(saidas.map((m) => [m.texto, m.operador]), [['Primeira', 'Rayan'], ['Segunda', 'Rayan'], ['Mandei pelo celular', 'pelo app do Instagram']]);
 });
 
 test('Instagram: resposta mandada pelo celular (eco) aparece na conversa como saída', async () => {

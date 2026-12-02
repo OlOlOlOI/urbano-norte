@@ -50,6 +50,7 @@ async function prepararGravacao(gr, d) {
   await document.fonts.ready;
   const copia = (fn) => { const c = document.createElement('canvas'); c.width = gr.cv.width; c.height = gr.cv.height; const x = c.getContext('2d'); x.setTransform(S, 0, 0, S, 0, 0); fn(x); return c; };
 
+  gr.vencedora = d;
   gr.logo = await carregarImagem(window.logoEstatica ? window.logoEstatica() : $('logoMarca').src);
   // Respeita o que está escolhido em Personalização
   gr.modoFundo = $('temaFundo').value;
@@ -65,7 +66,14 @@ async function prepararGravacao(gr, d) {
   gr.cy = gr.nome ? 640 : 560;
   gr.ch = gr.hTopo + gr.hPerf + gr.hCorpo + gr.hRodape;
 
-  gr.fundoCache = copia((x) => desenharFundoStory(x, W, H));
+  gr.festa = festaAtiva();
+  if (gr.festa) {
+    gr.tx = window.textosFesta();
+    gr.num = window.numeroFesta({}, false); // o vídeo é sempre de um sorteio novo
+    gr.layout = layoutFesta(g, d, gr.tx, gr.fam);
+    gr.cy = gr.layout.yNome0 - gr.hTopo * 0.6; // a rajada de confete sai do nome
+  }
+  gr.fundoCache = copia((x) => (gr.festa ? desenharPapel(x, W, H) : desenharFundoStory(x, W, H)));
 
   // Nome em até duas linhas e valores do bilhete
   const nomeAj = ajustarTextoVideo(g, d.passageira, (px) => fonte(800, px), 104, 50, gr.cw - 128, 2);
@@ -178,9 +186,47 @@ function desenharCenaCarro(gr, g, t, dt) {
   g.restore();
 }
 
+// "Sorteando…" no visual Fim de ano: o carro anda (a rua corre) no lugar do nome e para na hora da revelação.
+function desenharSorteandoFesta(gr, g, L, t, dt) {
+  const m = velocidade(t);
+  gr.distFaixa += 560 * m * dt; gr.rodaAng += Math.PI * 2 * m * dt;
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.font = `800 96px ${L.fam}`; g.fillStyle = GRAFITE; g.letterSpacing = '-3px';
+  g.fillText('Sorteando' + '.'.repeat(1 + (Math.floor(t * 2.5) % 3)), 90, L.yEtq + 58 + 40 + 80);
+  g.letterSpacing = '0px';
+  const base = Math.max(L.yNomeFim - 6, L.yEtq + 330);
+  g.fillStyle = GRAFITE;
+  const periodo = 104, traco = 52, ox = -(gr.distFaixa % periodo);
+  for (let x = 90 + ox; x < 990; x += periodo) { const a = Math.max(90, x), b = Math.min(990, x + traco); if (b > a) g.fillRect(a, base - 22, b - a, 4); }
+  const kc = 1.9, carW = 160 * kc, carH = 62 * kc;
+  const bal = m > 0.05 ? Math.sin(t * 16) * 2.2 * m : 0;
+  g.save(); g.translate(540 - carW / 2, base - 30 - carH + bal); g.scale(kc, kc);
+  g.fillStyle = '#007a43'; g.fill(CARRO.corpo);
+  g.fillStyle = GRAFITE; g.fill(CARRO.janela);
+  [38, 122].forEach((x) => {
+    g.fillStyle = GRAFITE; g.beginPath(); g.arc(x, 50, 11, 0, Math.PI * 2); g.fill();
+    g.save(); g.translate(x, 50); g.rotate(gr.rodaAng); g.fillStyle = PAPEL; g.fillRect(-1.5, -6, 3, 12); g.fillRect(-6, -1.5, 12, 3); g.restore();
+  });
+  g.restore();
+}
+
+function desenharQuadroFesta(gr, t, dt) {
+  const { S, g } = gr;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(gr.fundoCache, 0, 0); g.setTransform(S, 0, 0, S, 0, 0);
+  const q = gr.anim ? logoAnimada.quadroEm(gr.anim, Math.max(0, t - 0.1)) : gr.logo;
+  desenharFaixaFesta(g, gr.tx, gr.num, q);
+  const revelado = t >= GRAV.revela; // corte seco: o carro some e o nome aparece
+  desenharConteudoFesta(g, gr.layout, gr.vencedora, {
+    revelado,
+    grifo: revelado ? suave((t - GRAV.revela - 0.25) / 0.6) : 0,
+    sorteando: (L) => desenharSorteandoFesta(gr, g, L, t, dt),
+  });
+}
+
 function desenharQuadro(gr, t) {
   const { W, H, S, g, C, fonte, cx, cy, cw, ch, hTopo, hPerf } = gr;
   const dt = Math.min(0.1, Math.max(0, t - gr.ultimoT)); gr.ultimoT = t;
+  if (gr.festa) { desenharQuadroFesta(gr, t, dt); desenharConfete(gr, t, dt); return; }
 
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.drawImage(gr.fundoCache, 0, 0);
@@ -258,6 +304,11 @@ function desenharQuadro(gr, t) {
     g.globalAlpha = 1;
   });
 
+  desenharConfete(gr, t, dt);
+}
+
+function desenharConfete(gr, t, dt) {
+  const { W, H, g, C } = gr;
   // confete: rajada na revelação e garoa leve depois
   if (gr.celebrar && !gr.rajada && t >= GRAV.revela) { gr.rajada = true; lancarConfete(gr); }
   if (gr.celebrar && t > GRAV.revela + 0.8 && t < 8.6 && Math.random() < 0.6 * Math.min(1, dt * 30)) {
